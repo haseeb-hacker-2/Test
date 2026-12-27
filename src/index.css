@@ -122,6 +122,23 @@ html.dark .bg-gold-soft {
   border-color: rgba(245, 158, 11, 0.45);
 }
 
+/* WebView-safe subtle translucent surfaces so the moving gold background & tap ripples shine through */
+.surface-glass {
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+html.dark .surface-glass {
+  background-color: rgba(17, 17, 20, 0.88);
+}
+
+.surface-header {
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+html.dark .surface-header {
+  background-color: rgba(15, 15, 18, 0.86);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

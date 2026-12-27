@@ -292,11 +292,11 @@ jobs:
           fi
 
       # ---------- 2. NODE / RN / EXPO / CAPACITOR / WEB ----------
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         if: contains(fromJSON('["expo","react-native","capacitor","cordova-ionic","web-spa","web-static","rust-tauri"]'), steps.detect.outputs.stack)
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Build Expo / React Native / Capacitor / Web
         if: contains(fromJSON('["expo","react-native","capacitor","cordova-ionic","web-spa","web-static"]'), steps.detect.outputs.stack)
@@ -308,6 +308,12 @@ jobs:
           MODE: \${{ inputs.build_mode || '${opts.buildMode}' }}
           APP_NAME: \${{ inputs.app_name || '${safeAppName}' }}
           PKG_ID: \${{ inputs.package_id || '${safePkg}' }}
+          VER_NAME: \${{ inputs.version_name || '1.0.0' }}
+          VER_CODE: \${{ inputs.version_code || '1' }}
+          KEYSTORE_PATH: \${{ steps.signing.outputs.keystore_path }}
+          KEYSTORE_PASSWORD: \${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: \${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: \${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -326,18 +332,180 @@ jobs:
             fi
           }
 
+          ensure_capacitor() {
+            if [ ! -x "./node_modules/.bin/cap" ] || [ ! -d "./node_modules/@capacitor/android" ] || [ ! -d "./node_modules/@capacitor/core" ]; then
+              echo "Installing Capacitor 7 Android packages..."
+              npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+            fi
+            if [ ! -x "./node_modules/.bin/cap" ]; then
+              echo "::error::Capacitor CLI binary missing even after install."
+              exit 1
+            fi
+          }
+
+          configure_android_branding() {
+            if [ ! -d "$WORKDIR/android/app" ]; then
+              return 0
+            fi
+
+            # Ensure INTERNET permission
+            MANIFEST="$WORKDIR/android/app/src/main/AndroidManifest.xml"
+            if [ -f "$MANIFEST" ] && ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
+              sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <application|' "$MANIFEST"
+            fi
+
+            # Configure app name & package id
+            STRINGS="$WORKDIR/android/app/src/main/res/values/strings.xml"
+            mkdir -p "$(dirname "$STRINGS")"
+            cat > "$STRINGS" <<EOF
+          <?xml version='1.0' encoding='utf-8'?>
+          <resources>
+              <string name="app_name">\${APP_NAME}</string>
+              <string name="title_activity_main">\${APP_NAME}</string>
+              <string name="package_name">\${PKG_ID}</string>
+              <string name="custom_url_scheme">\${PKG_ID}</string>
+          </resources>
+          EOF
+
+            # Patch version & package id
+            APP_GRADLE="$WORKDIR/android/app/build.gradle"
+            if [ -f "$APP_GRADLE" ]; then
+              sed -i -E "s/(applicationId[[:space:]]+)\\"[^\\"]+\\"/\\1\\"\${PKG_ID}\\"/" "$APP_GRADLE"
+              sed -i -E "s/(versionCode[[:space:]]+)[0-9]+/\\1\${VER_CODE}/" "$APP_GRADLE"
+              sed -i -E "s/(versionName[[:space:]]+)\\"[^\\"]+\\"/\\1\\"\${VER_NAME}\\"/" "$APP_GRADLE"
+            fi
+
+            VARS_GRADLE="$WORKDIR/android/variables.gradle"
+            if [ -f "$VARS_GRADLE" ]; then
+              sed -i -E "s/compileSdkVersion = [0-9]+/compileSdkVersion = \${ANDROID_TARGET_SDK}/" "$VARS_GRADLE"
+              sed -i -E "s/targetSdkVersion = [0-9]+/targetSdkVersion = \${ANDROID_TARGET_SDK}/" "$VARS_GRADLE"
+              sed -i -E "s/minSdkVersion = [0-9]+/minSdkVersion = \${ANDROID_MIN_SDK}/" "$VARS_GRADLE"
+            fi
+
+            # Apply custom HASEEB icon & replace ALL default Capacitor splash screens when icon exists
+            ICON_SRC=""
+            for cand in \
+              "$WORKDIR/public/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg" \
+              "$WORKDIR/public/icon.png" \
+              "$WORKDIR/public/logo.png" \
+              "$WORKDIR/assets/icon.png"; do
+              if [ -f "$cand" ]; then
+                ICON_SRC="$cand"
+                break
+              fi
+            done
+
+            if [ -n "$ICON_SRC" ]; then
+              python3 -m pip install --quiet --break-system-packages Pillow || pip3 install --quiet Pillow || true
+              ICON_PATH="$ICON_SRC" RES_ROOT="$WORKDIR/android/app/src/main/res" python3 - <<'PYEOF' || echo "Warning: icon resize skipped."
+          import glob
+          import os
+          from PIL import Image, ImageDraw
+
+          src_path = os.environ["ICON_PATH"]
+          res_root = os.environ["RES_ROOT"]
+          img = Image.open(src_path).convert("RGBA")
+          w, h = img.size
+          side = min(w, h)
+          left = (w - side) // 2
+          top = (h - side) // 2
+          square = img.crop((left, top, left + side, top + side))
+
+          for folder, size in {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}.items():
+              out_dir = os.path.join(res_root, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              resized = square.resize((size, size), Image.Resampling.LANCZOS)
+              bg = Image.new("RGBA", (size, size), (0, 0, 0, 255))
+              bg.paste(resized, (0, 0), resized)
+              bg.convert("RGB").save(os.path.join(out_dir, "ic_launcher.png"))
+              mask = Image.new("L", (size, size), 0)
+              ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
+              rounded = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              rounded.paste(bg, (0, 0), mask=mask)
+              rounded.save(os.path.join(out_dir, "ic_launcher_round.png"))
+
+          for folder, size in {"mipmap-mdpi": 108, "mipmap-hdpi": 162, "mipmap-xhdpi": 216, "mipmap-xxhdpi": 324, "mipmap-xxxhdpi": 432}.items():
+              out_dir = os.path.join(res_root, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              canvas = Image.new("RGBA", (size, size), (0, 0, 0, 255))
+              inner = int(size * 0.68)
+              fg_logo = square.resize((inner, inner), Image.Resampling.LANCZOS)
+              offset = (size - inner) // 2
+              canvas.paste(fg_logo, (offset, offset), fg_logo)
+              canvas.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+
+          os.makedirs(os.path.join(res_root, "values"), exist_ok=True)
+          with open(os.path.join(res_root, "values", "ic_launcher_background.xml"), "w", encoding="utf-8") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\\n<resources>\\n    <color name="ic_launcher_background">#000000</color>\\n</resources>\\n')
+
+          anydpi_dir = os.path.join(res_root, "mipmap-anydpi-v26")
+          os.makedirs(anydpi_dir, exist_ok=True)
+          adaptive_xml = '<?xml version="1.0" encoding="utf-8"?>\\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\\n    <background android:drawable="@color/ic_launcher_background"/>\\n    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\\n</adaptive-icon>\\n'
+          for fname in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              with open(os.path.join(anydpi_dir, fname), "w", encoding="utf-8") as f:
+                  f.write(adaptive_xml)
+
+          for sp_path in glob.glob(os.path.join(res_root, "drawable*", "splash.png")):
+              try:
+                  with Image.open(sp_path) as existing:
+                      sw, sh = existing.size
+              except Exception:
+                  sw, sh = (1080, 1920)
+              splash_canvas = Image.new("RGB", (sw, sh), (0, 0, 0))
+              logo_size = max(120, int(min(sw, sh) * 0.42))
+              sp_logo = square.resize((logo_size, logo_size), Image.Resampling.LANCZOS)
+              splash_canvas.paste(sp_logo, ((sw - logo_size) // 2, (sh - logo_size) // 2), sp_logo)
+              splash_canvas.save(sp_path)
+
+          v31_dir = os.path.join(res_root, "values-v31")
+          os.makedirs(v31_dir, exist_ok=True)
+          with open(os.path.join(v31_dir, "styles.xml"), "w", encoding="utf-8") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\\n<resources>\\n    <style name="AppTheme.NoActionBarLaunch" parent="Theme.AppCompat.DayNight.NoActionBar">\\n        <item name="android:windowSplashScreenBackground">#000000</item>\\n        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>\\n        <item name="android:background">@drawable/splash</item>\\n    </style>\\n</resources>\\n')
+          print("Applied custom launcher icons and black splash screen.")
+          PYEOF
+            fi
+
+            # Optional Play Store signing
+            if [ -n "\${KEYSTORE_PATH:-}" ] && [ -f "\${KEYSTORE_PATH:-}" ] && [ -n "\${KEYSTORE_PASSWORD:-}" ] && [ -n "\${KEY_ALIAS:-}" ]; then
+              cat > "$WORKDIR/android/app/signing-env.gradle" <<EOF
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("\${KEYSTORE_PATH}")
+                      storePassword "\${KEYSTORE_PASSWORD}"
+                      keyAlias "\${KEY_ALIAS}"
+                      keyPassword "\${KEY_PASSWORD:-\$KEYSTORE_PASSWORD}"
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+          }
+          EOF
+              if ! grep -q "signing-env.gradle" "$APP_GRADLE"; then
+                echo "apply from: 'signing-env.gradle'" >> "$APP_GRADLE"
+              fi
+            fi
+          }
+
           run_gradle() {
             cd "$WORKDIR/android"
             if [ ! -f "./gradlew" ]; then
-              gradle wrapper --gradle-version 8.7 || true
+              gradle wrapper --gradle-version 8.11.1 || true
             fi
             chmod +x ./gradlew
-            TASK_MODE="$(echo "$MODE" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"
             if [ "$FORMAT" = "apk" ] || [ "$FORMAT" = "both" ]; then
-              ./gradlew "assemble\${TASK_MODE}" --no-daemon --stacktrace || ./gradlew assembleDebug --no-daemon
+              if [ "$MODE" = "release" ]; then
+                ./gradlew assembleRelease --no-daemon --stacktrace || ./gradlew assembleDebug --no-daemon --stacktrace
+              else
+                ./gradlew assembleDebug --no-daemon --stacktrace
+              fi
             fi
             if [ "$FORMAT" = "aab" ] || [ "$FORMAT" = "both" ]; then
-              ./gradlew "bundle\${TASK_MODE}" --no-daemon --stacktrace || ./gradlew bundleRelease --no-daemon || true
+              ./gradlew bundleRelease --no-daemon --stacktrace || true
             fi
           }
 
@@ -353,10 +521,13 @@ jobs:
             if [ -f "package.json" ] && grep -q '"build"' package.json; then
               npm run build
             fi
+            ensure_capacitor
+            CAP_BIN="./node_modules/.bin/cap"
             if [ ! -d "android" ]; then
-              npx cap add android
+              "$CAP_BIN" add android
             fi
-            npx cap sync android
+            "$CAP_BIN" sync android
+            configure_android_branding
             run_gradle
           elif [ "$STACK" = "cordova-ionic" ]; then
             install_deps
@@ -375,12 +546,14 @@ jobs:
                 break
               fi
             done
-            npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+            ensure_capacitor
+            CAP_BIN="./node_modules/.bin/cap"
             if [ ! -f "capacitor.config.json" ] && [ ! -f "capacitor.config.ts" ]; then
-              npx cap init "$APP_NAME" "$PKG_ID" --web-dir "$WEB_DIR"
+              "$CAP_BIN" init "$APP_NAME" "$PKG_ID" --web-dir "$WEB_DIR"
             fi
-            [ -d "android" ] || npx cap add android
-            npx cap sync android
+            [ -d "android" ] || "$CAP_BIN" add android
+            "$CAP_BIN" sync android
+            configure_android_branding
             run_gradle
           elif [ "$STACK" = "web-static" ]; then
             if [ ! -f "package.json" ]; then
@@ -389,10 +562,12 @@ jobs:
             mkdir -p www_dist
             cp -a . www_dist/ 2>/dev/null || true
             rm -rf www_dist/node_modules www_dist/www_dist www_dist/android www_dist/.git
-            npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
-            npx cap init "$APP_NAME" "$PKG_ID" --web-dir "www_dist"
-            npx cap add android
-            npx cap sync android
+            ensure_capacitor
+            CAP_BIN="./node_modules/.bin/cap"
+            "$CAP_BIN" init "$APP_NAME" "$PKG_ID" --web-dir "www_dist"
+            "$CAP_BIN" add android
+            "$CAP_BIN" sync android
+            configure_android_branding
             run_gradle
           fi
 

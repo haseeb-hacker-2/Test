@@ -449,7 +449,7 @@ export function NewBuildView({
         {/* Main left column */}
         <div className="xl:col-span-8 space-y-6">
           {/* Step 1: Source Input Card */}
-          <section className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-5">
+          <section className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -467,7 +467,7 @@ export function NewBuildView({
                   onClick={() => setSourceType('link')}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     sourceType === 'link'
-                      ? 'bg-white dark:bg-[#111114] text-zinc-900 dark:text-zinc-100 shadow-xs'
+                      ? 'surface-glass backdrop-blur-sm text-zinc-900 dark:text-zinc-100 shadow-xs'
                       : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                   }`}
                 >
@@ -479,7 +479,7 @@ export function NewBuildView({
                   onClick={() => setSourceType('upload')}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     sourceType === 'upload'
-                      ? 'bg-white dark:bg-[#111114] text-zinc-900 dark:text-zinc-100 shadow-xs'
+                      ? 'surface-glass backdrop-blur-sm text-zinc-900 dark:text-zinc-100 shadow-xs'
                       : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                   }`}
                 >
@@ -601,7 +601,7 @@ export function NewBuildView({
                     }}
                   />
 
-                  <div className="w-11 h-11 mx-auto mb-3 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-amber-700 dark:text-amber-400">
+                  <div className="w-11 h-11 mx-auto mb-3 rounded-lg surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-amber-700 dark:text-amber-400">
                     {inspectingLocal ? <Loader2 className="w-5 h-5 animate-spin" /> : <Archive className="w-5 h-5" />}
                   </div>
 
@@ -628,7 +628,7 @@ export function NewBuildView({
                       type="button"
                       onClick={() => folderInputRef.current?.click()}
                       disabled={inspectingLocal}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors whitespace-nowrap"
                     >
                       <FolderOpen className="w-4 h-4" />
                       Select Project Folder
@@ -672,7 +672,7 @@ export function NewBuildView({
           </section>
 
           {/* Step 2: Language / Stack Type Selection (Auto + All 14 Stacks) */}
-          <section className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-4">
+          <section className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -733,7 +733,7 @@ export function NewBuildView({
 
         {/* Right column: Play Store Identity, Output Format & Action Panel */}
         <aside className="xl:col-span-4 space-y-6">
-          <section className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-5">
+          <section className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-5">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
                 3. Output & Play Store Identity

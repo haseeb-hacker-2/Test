@@ -15,7 +15,7 @@ const GITHUB_API = 'https://api.github.com';
 const WORKFLOW_FILE_PATH = '.github/workflows/universal-android-build.yml';
 
 // Detect if running inside a Capacitor Android APK (no local Express /api backend exists there)
-function isNativeAppContext(): boolean {
+export function isNativeAppContext(): boolean {
   if (typeof window === 'undefined') return false;
   const win = window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } };
   if (typeof win.Capacitor?.isNativePlatform === 'function' && win.Capacitor.isNativePlatform()) {

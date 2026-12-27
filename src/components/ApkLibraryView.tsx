@@ -152,7 +152,7 @@ export function ApkLibraryView({
       </div>
 
       {/* Flat horizontal summary strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-[#111114] divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800">
+      <div className="grid grid-cols-2 sm:grid-cols-4 border border-zinc-200 dark:border-zinc-800 rounded-xl surface-glass backdrop-blur-sm divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800">
         {[
           { label: 'Total Builds', value: counts.total },
           { label: 'Ready to Download', value: counts.ready },
@@ -178,7 +178,7 @@ export function ApkLibraryView({
               onClick={() => setStatusFilter(tab.id)}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 statusFilter === tab.id
-                  ? 'bg-white dark:bg-[#111114] text-zinc-900 dark:text-zinc-100 shadow-xs'
+                  ? 'surface-glass backdrop-blur-sm text-zinc-900 dark:text-zinc-100 shadow-xs'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >
@@ -195,14 +195,14 @@ export function ApkLibraryView({
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="Search app, package, language..."
-              className="w-full h-9 pl-9 pr-3 text-xs bg-white dark:bg-[#111114] text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full h-9 pl-9 pr-3 text-xs surface-glass backdrop-blur-sm text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
           <select
             aria-label="Filter by output format"
             value={formatFilter}
             onChange={(e) => setFormatFilter(e.target.value as 'all' | 'apk' | 'aab')}
-            className="h-9 px-3 text-xs bg-white dark:bg-[#111114] text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+            className="h-9 px-3 text-xs surface-glass backdrop-blur-sm text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
           >
             <option value="all">All formats</option>
             <option value="apk">APK</option>
@@ -213,7 +213,7 @@ export function ApkLibraryView({
 
       {/* Table or Empty / Loading state */}
       {loading ? (
-        <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl divide-y divide-zinc-200 dark:divide-zinc-800">
+        <div className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl divide-y divide-zinc-200 dark:divide-zinc-800">
           {[1, 2, 3, 4].map((row) => (
             <div key={row} className="px-5 py-4 flex items-center justify-between animate-pulse">
               <div className="space-y-2 w-1/2">
@@ -225,7 +225,7 @@ export function ApkLibraryView({
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+        <div className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
           <div className="py-10 px-6 w-full bg-black border-b border-zinc-800 flex items-center justify-center">
             <div className="w-24 h-24 rounded-2xl overflow-hidden border border-amber-500/40 bg-black">
               <img
@@ -257,7 +257,7 @@ export function ApkLibraryView({
           </div>
         </div>
       ) : (
-        <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+        <div className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[760px]">
               <thead>

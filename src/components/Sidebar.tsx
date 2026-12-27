@@ -8,6 +8,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { isNativeAppContext } from '../lib/githubClient';
 import type { NavView } from '../types/apk';
 
 interface SidebarProps {
@@ -44,8 +45,12 @@ export function Sidebar({
   onCloseMobile,
   onOpenSetup,
 }: SidebarProps) {
+  const visibleItems = NAV_ITEMS.filter((item) =>
+    item.id === 'workflow' ? isNativeAppContext() : true,
+  );
+
   const navContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-[#111114] border-r border-zinc-200 dark:border-zinc-800">
+    <div className="flex flex-col h-full surface-glass backdrop-blur-sm border-r border-zinc-200 dark:border-zinc-800">
       <div className="h-16 px-5 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 bg-black border border-zinc-200 dark:border-zinc-700">
@@ -71,7 +76,7 @@ export function Sidebar({
       </div>
 
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Primary workspace navigation">
-        {NAV_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeView === item.id;
           return (

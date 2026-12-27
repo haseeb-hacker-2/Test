@@ -58,10 +58,10 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Setup Java 21 (Temurin)
         uses: actions/setup-java@v4
@@ -95,10 +95,15 @@ jobs:
         run: |
           set -euo pipefail
           npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
-          if [ ! -d "android" ]; then
-            npx cap add android
+          CAP_BIN="./node_modules/.bin/cap"
+          if [ ! -x "$CAP_BIN" ]; then
+            echo "::error::Capacitor CLI binary not found at $CAP_BIN"
+            exit 1
           fi
-          npx cap sync android
+          if [ ! -d "android" ]; then
+            "$CAP_BIN" add android
+          fi
+          "$CAP_BIN" sync android
 
       - name: Configure app name, com.haseeb.studio, SDK 35, and custom HASEEB icon
         shell: bash

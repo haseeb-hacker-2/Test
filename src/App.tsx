@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { AmbientGoldBackground } from './components/AmbientGoldBackground';
 import { ApkLibraryView } from './components/ApkLibraryView';
 import { BuildDetailDrawer } from './components/BuildDetailDrawer';
 import { DevelopersPage } from './components/DevelopersPage';
@@ -12,7 +13,7 @@ import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { WorkflowView } from './components/WorkflowView';
 import { auth, signInWithGoogle, signOutUser, testConnection } from './lib/firebase';
-import { fetchRunDetails } from './lib/githubClient';
+import { fetchRunDetails, isNativeAppContext } from './lib/githubClient';
 import {
   createBuildRecord,
   deleteBuildRecord,
@@ -252,42 +253,54 @@ function ForgeWorkspace() {
 
   if (launchStage === 'setup') {
     return (
-      <SetupGateView
-        githubToken={githubToken}
-        githubUser={githubUser}
-        githubRepos={githubRepos}
-        config={config}
-        onConnect={(token, ghUser, repos) => {
-          setGithubToken(token);
-          setGithubUser(ghUser);
-          setGithubRepos(repos);
-        }}
-        onSaveConfig={handleSaveConfig}
-        onComplete={() => {
-          try {
-            localStorage.setItem(SETUP_DONE_KEY, 'true');
-          } catch {
-            // Ignore storage error
-          }
-          setLaunchStage('developers');
-        }}
-        onClose={() => setLaunchStage('developers')}
-      />
+      <>
+        <AmbientGoldBackground darkMode={darkMode} />
+        <div className="relative z-10 min-h-screen">
+          <SetupGateView
+            githubToken={githubToken}
+            githubUser={githubUser}
+            githubRepos={githubRepos}
+            config={config}
+            onConnect={(token, ghUser, repos) => {
+              setGithubToken(token);
+              setGithubUser(ghUser);
+              setGithubRepos(repos);
+            }}
+            onSaveConfig={handleSaveConfig}
+            onComplete={() => {
+              try {
+                localStorage.setItem(SETUP_DONE_KEY, 'true');
+              } catch {
+                // Ignore storage error
+              }
+              setLaunchStage('developers');
+            }}
+            onClose={() => setLaunchStage('developers')}
+          />
+        </div>
+      </>
     );
   }
 
   if (launchStage === 'developers') {
     return (
-      <DevelopersPage
-        mode="intro"
-        onContinue={() => setLaunchStage('app')}
-      />
+      <>
+        <AmbientGoldBackground darkMode={darkMode} />
+        <div className="relative z-10 min-h-screen">
+          <DevelopersPage
+            mode="intro"
+            onContinue={() => setLaunchStage('app')}
+          />
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="min-h-screen flex bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100">
-      <Sidebar
+    <>
+      <AmbientGoldBackground darkMode={darkMode} />
+      <div className="relative z-10 min-h-screen flex bg-transparent text-zinc-900 dark:text-zinc-100">
+        <Sidebar
         activeView={activeView}
         onSelectView={setActiveView}
         libraryCount={builds.length}
@@ -351,8 +364,20 @@ function ForgeWorkspace() {
             />
           )}
 
-          {activeView === 'workflow' && (
+          {activeView === 'workflow' && isNativeAppContext() && (
             <WorkflowView githubToken={githubToken} config={config} />
+          )}
+
+          {activeView === 'workflow' && !isNativeAppContext() && (
+            <NewBuildView
+              githubToken={githubToken}
+              githubRepos={githubRepos}
+              config={config}
+              rebuildSeed={rebuildSeed}
+              onClearRebuildSeed={() => setRebuildSeed(null)}
+              onBuildCreated={handleBuildCreated}
+              onNavigate={setActiveView}
+            />
           )}
 
           {activeView === 'playstore' && <PlayStoreView />}
@@ -397,7 +422,8 @@ function ForgeWorkspace() {
           setActiveView('build');
         }}
       />
-    </div>
+      </div>
+    </>
   );
 }
 

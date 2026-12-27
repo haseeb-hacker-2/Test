@@ -7,7 +7,7 @@ interface DevelopersPageProps {
 
 export function DevelopersPage({ mode, onContinue }: DevelopersPageProps) {
   const card = (
-    <div className="w-full max-w-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm">
+    <div className="w-full max-w-xl surface-glass border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-lg">
       <div className="relative bg-zinc-950 px-8 pt-10 pb-8 text-center border-b border-zinc-800 overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(212,161,56,0.22),_transparent_70%)] pointer-events-none" />
         <div className="relative z-10 flex flex-col items-center">
@@ -76,8 +76,8 @@ export function DevelopersPage({ mode, onContinue }: DevelopersPageProps) {
   }
 
   return (
-    <div className="min-h-screen w-full bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 flex flex-col">
-      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0F0F12] shrink-0">
+    <div className="min-h-screen w-full bg-transparent text-zinc-900 dark:text-zinc-100 flex flex-col">
+      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 surface-header backdrop-blur-sm shrink-0">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-black border border-amber-500/40">
             <img

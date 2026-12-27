@@ -91,7 +91,7 @@ export function PlayStoreView() {
       </div>
 
       {/* Checklist */}
-      <section className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-4">
+      <section className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-4 pb-3 border-b border-zinc-200 dark:border-zinc-800">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="w-5 h-5 text-amber-700 dark:text-amber-400" />
@@ -138,7 +138,7 @@ export function PlayStoreView() {
       </section>
 
       {/* Keystore generator */}
-      <section className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-4">
+      <section className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <KeyRound className="w-5 h-5 text-amber-700 dark:text-amber-400" />
@@ -178,7 +178,7 @@ export function PlayStoreView() {
       </section>
 
       {/* GitHub Secrets Reference */}
-      <section className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+      <section className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
           <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
             GitHub Repository Secrets Reference

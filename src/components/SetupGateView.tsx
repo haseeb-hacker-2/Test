@@ -196,9 +196,9 @@ export function SetupGateView({
   };
 
   return (
-    <div className="min-h-screen w-full bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 flex flex-col">
+    <div className="min-h-screen w-full bg-transparent text-zinc-900 dark:text-zinc-100 flex flex-col">
       {/* Clean top bar with prominent Close (X) button */}
-      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0F0F12] shrink-0">
+      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 surface-header backdrop-blur-sm shrink-0">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-black border border-amber-500/40">
             <img
@@ -226,7 +226,7 @@ export function SetupGateView({
 
       {/* Main Centered Luxury Studio Setup Card */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm">
+        <div className="w-full max-w-2xl surface-glass border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-lg">
           {/* Emblem Hero Header */}
           <div className="px-6 sm:px-8 pt-8 pb-6 bg-zinc-950 text-white border-b border-zinc-800 relative overflow-hidden">
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(212,161,56,0.16),_transparent_65%)] pointer-events-none" />

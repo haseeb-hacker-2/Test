@@ -35,7 +35,7 @@ export function TopBar({
   onGoToNewBuild,
 }: TopBarProps) {
   return (
-    <header className="h-16 sticky top-0 z-30 bg-white dark:bg-[#111114] border-b border-zinc-200 dark:border-zinc-800 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+    <header className="h-16 sticky top-0 z-30 surface-header backdrop-blur-sm border-b border-zinc-200 dark:border-zinc-800 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"

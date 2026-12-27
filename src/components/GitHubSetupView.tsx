@@ -255,7 +255,7 @@ export function GitHubSetupView({
       )}
 
       {/* Token Connection */}
-      <section className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-4">
+      <section className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-4">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <Shield className="w-5 h-5 text-amber-700 dark:text-amber-400" />
@@ -361,7 +361,7 @@ export function GitHubSetupView({
       </section>
 
       {/* Builder Repository */}
-      <section className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-5">
+      <section className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-5">
         <div className="flex items-center gap-2.5">
           <GitBranch className="w-5 h-5 text-amber-700 dark:text-amber-400" />
           <div>
