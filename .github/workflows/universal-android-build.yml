@@ -212,18 +212,53 @@ jobs:
             echo "Using repository files in current checkout..."
             shopt -s dotglob
             cp -a "$GITHUB_WORKSPACE"/* "$WORKDIR"/ 2>/dev/null || true
-            rm -rf "$WORKDIR/src_app" "$WORKDIR/.git" "$WORKDIR/.haseeb-build.json"
+            shopt -u dotglob
+            rm -rf "$WORKDIR/src_app" "$WORKDIR/.git" "$WORKDIR/.github" "$WORKDIR/.haseeb-build.json"
           fi
 
-          # Auto-unwrap single top-level directory (common in uploaded ZIP exports)
+          # Always turn off dotglob so hidden files never block single-folder unwrapping
+          shopt -u dotglob
           shopt -s nullglob
-          ENTRIES=("$WORKDIR"/*)
-          if [ "${#ENTRIES[@]}" -eq 1 ] && [ -d "${ENTRIES[0]}" ] && [ ! -f "$WORKDIR/package.json" ] && [ ! -f "$WORKDIR/pubspec.yaml" ] && [ ! -f "$WORKDIR/build.gradle" ] && [ ! -f "$WORKDIR/build.gradle.kts" ]; then
-            echo "Unwrapping single nested folder: ${ENTRIES[0]}"
-            WORKDIR="${ENTRIES[0]}"
+
+          has_root_marker() {
+            local dir="$1"
+            [ -f "$dir/pubspec.yaml" ] ||             [ -f "$dir/package.json" ] ||             [ -f "$dir/build.gradle" ] ||             [ -f "$dir/build.gradle.kts" ] ||             [ -f "$dir/settings.gradle" ] ||             [ -f "$dir/settings.gradle.kts" ] ||             [ -f "$dir/buildozer.spec" ] ||             [ -f "$dir/project.godot" ] ||             [ -f "$dir/index.html" ] ||             [ -f "$dir/config.xml" ] ||             [ -f "$dir/CMakeLists.txt" ] ||             [ -f "$dir/Android.mk" ] ||             [ -f "$dir/main.py" ]
+          }
+
+          # Auto-unwrap nested single top-level directories (up to 3 levels, common in ZIP exports)
+          for _depth in 1 2 3; do
+            if has_root_marker "$WORKDIR"; then
+              break
+            fi
+            ENTRIES=("$WORKDIR"/*)
+            if [ "${#ENTRIES[@]}" -eq 1 ] && [ -d "${ENTRIES[0]}" ]; then
+              echo "Unwrapping single nested folder: ${ENTRIES[0]}"
+              WORKDIR="${ENTRIES[0]}"
+            else
+              break
+            fi
+          done
+
+          # If still no project marker at root, search up to depth 3 for the real project directory
+          if ! has_root_marker "$WORKDIR"; then
+            FOUND_ROOT=""
+            for marker in pubspec.yaml settings.gradle settings.gradle.kts build.gradle build.gradle.kts package.json buildozer.spec project.godot index.html main.py; do
+              CAND="$(find "$WORKDIR" -maxdepth 3 -type f -name "$marker" ! -path "*/node_modules/*" ! -path "*/.git/*" ! -path "*/.github/*" ! -path "*/build/*" ! -path "*/dist/*" 2>/dev/null | head -n 1 || true)"
+              if [ -n "$CAND" ]; then
+                FOUND_ROOT="$(dirname "$CAND")"
+                break
+              fi
+            done
+            if [ -n "$FOUND_ROOT" ]; then
+              echo "Located nested project root: $FOUND_ROOT"
+              WORKDIR="$FOUND_ROOT"
+            fi
           fi
+
           echo "workdir=$WORKDIR" >> "$GITHUB_OUTPUT"
           echo "Resolved workspace: $WORKDIR"
+          echo "Top-level files in workspace:"
+          ls -la "$WORKDIR" | head -n 25 || true
 
       - name: Auto-detect coding language & framework
         id: detect
@@ -271,8 +306,34 @@ jobs:
               STACK="cpp-ndk"
             elif [ -f "index.html" ] || ls *.html >/dev/null 2>&1; then
               STACK="web-static"
+            elif find . -maxdepth 3 -type f -name "*.py" ! -path "*/.git/*" 2>/dev/null | grep -q .; then
+              STACK="python-kivy"
+            elif find . -maxdepth 3 -type f -name "*.html" ! -path "*/.git/*" 2>/dev/null | grep -q .; then
+              STACK="web-static"
             else
-              STACK="android-gradle"
+              echo "::error::Could not detect a supported Android, Web, Flutter, Python, or Game project in '$WORKDIR'. Ensure your ZIP/repo contains build.gradle, package.json, pubspec.yaml, main.py, project.godot, or index.html."
+              ls -la "$WORKDIR" || true
+              exit 1
+            fi
+          fi
+
+          # Safety check: if android-gradle was requested/detected, make sure a Gradle project actually exists
+          if [ "$STACK" = "android-gradle" ] && [ ! -f "build.gradle" ] && [ ! -f "build.gradle.kts" ] && [ ! -f "settings.gradle" ] && [ ! -f "settings.gradle.kts" ]; then
+            if [ -f "package.json" ]; then
+              echo "No Gradle files at root — switching to web-spa auto-wrap."
+              STACK="web-spa"
+            elif [ -f "pubspec.yaml" ]; then
+              STACK="flutter"
+            elif [ -f "index.html" ] || ls *.html >/dev/null 2>&1; then
+              echo "No Gradle files at root — switching to web-static auto-wrap."
+              STACK="web-static"
+            elif [ -f "main.py" ] || [ -f "buildozer.spec" ] || ls *.py >/dev/null 2>&1; then
+              echo "No Gradle files at root — switching to python-kivy."
+              STACK="python-kivy"
+            else
+              echo "::error::Directory '$WORKDIR' does not contain a Gradle build (no build.gradle or settings.gradle). Files found:"
+              ls -la "$WORKDIR" || true
+              exit 1
             fi
           fi
 

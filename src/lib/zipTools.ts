@@ -47,12 +47,28 @@ function shouldReadManifest(relPath: string): boolean {
   return MANIFEST_NAMES.has(base) && parts.length <= 4;
 }
 
+function stripCommonRootPrefix(paths: string[]): string {
+  if (paths.length === 0) return '';
+  let prefix = '';
+  for (let depth = 0; depth < 3; depth += 1) {
+    const candidateParts = paths.map((p) => {
+      const rest = p.slice(prefix.length);
+      const slash = rest.indexOf('/');
+      return slash > 0 ? rest.slice(0, slash + 1) : '';
+    });
+    const first = candidateParts[0];
+    if (!first || !candidateParts.every((seg) => seg === first)) {
+      break;
+    }
+    prefix += first;
+  }
+  return prefix;
+}
+
 export async function inspectUploadedZip(file: File): Promise<InspectedArchive> {
   const loaded = await JSZip.loadAsync(file);
-  const keptPaths: string[] = [];
+  const rawEntries: Array<{ norm: string; data: Uint8Array }> = [];
   let skippedCount = 0;
-  const manifestContents: Record<string, string> = {};
-  const cleanZip = new JSZip();
 
   const entries = Object.values(loaded.files);
   for (const entry of entries) {
@@ -62,13 +78,24 @@ export async function inspectUploadedZip(file: File): Promise<InspectedArchive> 
       skippedCount += 1;
       continue;
     }
-    keptPaths.push(norm);
     const data = await entry.async('uint8array');
-    cleanZip.file(norm, data);
+    rawEntries.push({ norm, data });
+  }
 
-    if (shouldReadManifest(norm) && data.byteLength < 200_000) {
+  const rootPrefix = stripCommonRootPrefix(rawEntries.map((e) => e.norm));
+  const keptPaths: string[] = [];
+  const manifestContents: Record<string, string> = {};
+  const cleanZip = new JSZip();
+
+  for (const { norm, data } of rawEntries) {
+    const rel = rootPrefix ? norm.slice(rootPrefix.length) : norm;
+    if (!rel) continue;
+    keptPaths.push(rel);
+    cleanZip.file(rel, data);
+
+    if (shouldReadManifest(rel) && data.byteLength < 200_000) {
       try {
-        manifestContents[norm] = new TextDecoder('utf-8').decode(data);
+        manifestContents[rel] = new TextDecoder('utf-8').decode(data);
       } catch {
         // Ignore binary edge cases
       }
@@ -92,10 +119,8 @@ export async function inspectUploadedZip(file: File): Promise<InspectedArchive> 
 
 export async function inspectLocalFolder(fileList: FileList): Promise<InspectedArchive> {
   const files = Array.from(fileList);
-  const keptPaths: string[] = [];
+  const rawEntries: Array<{ norm: string; buffer: ArrayBuffer }> = [];
   let skippedCount = 0;
-  const manifestContents: Record<string, string> = {};
-  const cleanZip = new JSZip();
 
   let folderName = 'Local Project';
   if (files[0]) {
@@ -112,8 +137,19 @@ export async function inspectLocalFolder(fileList: FileList): Promise<InspectedA
       skippedCount += 1;
       continue;
     }
-    keptPaths.push(rel);
     const buffer = await file.arrayBuffer();
+    rawEntries.push({ norm: rel, buffer });
+  }
+
+  const rootPrefix = stripCommonRootPrefix(rawEntries.map((e) => e.norm));
+  const keptPaths: string[] = [];
+  const manifestContents: Record<string, string> = {};
+  const cleanZip = new JSZip();
+
+  for (const { norm, buffer } of rawEntries) {
+    const rel = rootPrefix ? norm.slice(rootPrefix.length) : norm;
+    if (!rel) continue;
+    keptPaths.push(rel);
     cleanZip.file(rel, buffer);
 
     if (shouldReadManifest(rel) && buffer.byteLength < 200_000) {

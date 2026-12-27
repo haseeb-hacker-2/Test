@@ -22,6 +22,7 @@ import {
   loadLocalLibrary,
   saveBuilderConfig,
   subscribeUserBuilds,
+  syncLocalDataToCloud,
   updateBuildStatus,
 } from './lib/libraryService';
 import type {
@@ -106,6 +107,8 @@ function ForgeWorkspace() {
     }
 
     setLibraryLoading(true);
+    void syncLocalDataToCloud(user.uid).catch(() => {});
+
     const unsub = subscribeUserBuilds(
       user.uid,
       (items) => {
@@ -115,7 +118,8 @@ function ForgeWorkspace() {
       (err) => {
         console.error('Library sync error:', err.message);
         setLibraryLoading(false);
-        setGlobalError('Could not sync cloud APK Library. Please verify you are signed in with a verified account.');
+        setGlobalError('Could not sync cloud APK Library. Using local saved history.');
+        setBuilds(loadLocalLibrary());
       },
     );
 

@@ -240,8 +240,11 @@ export async function updateBuildStatus(
   },
 ): Promise<void> {
   const uid = auth.currentUser?.uid;
-  if (!uid || id.startsWith('local_')) {
-    const items = loadLocalLibrary().map((item) =>
+  const localItems = loadLocalLibrary();
+  const matchedLocal = localItems.find((item) => item.id === id);
+
+  if (!uid || matchedLocal?.isLocalOnly) {
+    const items = localItems.map((item) =>
       item.id === id ? { ...item, ...patch, updatedAtMs: Date.now() } : item,
     );
     saveLocalLibrary(items);
@@ -263,62 +266,86 @@ export async function updateBuildStatus(
   try {
     await updateDoc(doc(db, BUILDS_COLLECTION, id), updatePayload);
   } catch (error) {
+    // Also update local cache cleanly if record only existed locally
+    if (matchedLocal) {
+      saveLocalLibrary(
+        localItems.map((item) => (item.id === id ? { ...item, ...patch, updatedAtMs: Date.now() } : item)),
+      );
+      return;
+    }
     handleFirestoreError(error, OperationType.UPDATE, `${BUILDS_COLLECTION}/${id}`);
   }
 }
 
 export async function deleteBuildRecord(id: string): Promise<void> {
   const uid = auth.currentUser?.uid;
-  if (!uid) {
-    saveLocalLibrary(loadLocalLibrary().filter((item) => item.id !== id));
+  const localItems = loadLocalLibrary();
+  const matchedLocal = localItems.find((item) => item.id === id);
+
+  if (!uid || matchedLocal?.isLocalOnly) {
+    saveLocalLibrary(localItems.filter((item) => item.id !== id));
     return;
   }
   try {
     await deleteDoc(doc(db, BUILDS_COLLECTION, id));
   } catch (error) {
+    if (matchedLocal) {
+      saveLocalLibrary(localItems.filter((item) => item.id !== id));
+      return;
+    }
     handleFirestoreError(error, OperationType.DELETE, `${BUILDS_COLLECTION}/${id}`);
   }
 }
 
 export async function fetchBuilderConfig(uid: string): Promise<BuilderConfigRecord> {
+  const localCfg = loadLocalConfig();
   try {
     const snap = await getDoc(doc(db, CONFIGS_COLLECTION, uid));
     if (!snap.exists()) {
-      return {
+      const merged: BuilderConfigRecord = {
+        ...localCfg,
         ownerId: uid,
-        defaultBuilderRepo: '',
-        defaultBranch: 'main',
-        defaultOutputFormat: 'both',
-        defaultBuildMode: 'release',
-        publishToReleases: true,
-        targetSdk: 35,
       };
+      // Preserve locally saved builder repo/settings into Firestore on first sign-in
+      if (localCfg.defaultBuilderRepo) {
+        void saveBuilderConfig(merged).catch(() => {});
+      }
+      saveLocalConfig(merged);
+      return merged;
     }
     const data = snap.data();
-    return {
+    const resolved: BuilderConfigRecord = {
       ownerId: uid,
-      defaultBuilderRepo: typeof data.defaultBuilderRepo === 'string' ? data.defaultBuilderRepo : '',
-      defaultBranch: typeof data.defaultBranch === 'string' ? data.defaultBranch : 'main',
+      defaultBuilderRepo:
+        (typeof data.defaultBuilderRepo === 'string' && data.defaultBuilderRepo.trim()) ||
+        localCfg.defaultBuilderRepo ||
+        '',
+      defaultBranch: typeof data.defaultBranch === 'string' && data.defaultBranch ? data.defaultBranch : localCfg.defaultBranch || 'main',
       defaultOutputFormat:
         data.defaultOutputFormat === 'apk' || data.defaultOutputFormat === 'aab' || data.defaultOutputFormat === 'both'
           ? data.defaultOutputFormat
-          : 'both',
-      defaultBuildMode: data.defaultBuildMode === 'debug' ? 'debug' : 'release',
-      publishToReleases: Boolean(data.publishToReleases),
-      targetSdk: Number(data.targetSdk || 35),
+          : localCfg.defaultOutputFormat || 'both',
+      defaultBuildMode: data.defaultBuildMode === 'debug' ? 'debug' : data.defaultBuildMode === 'release' ? 'release' : localCfg.defaultBuildMode || 'release',
+      publishToReleases: typeof data.publishToReleases === 'boolean' ? data.publishToReleases : localCfg.publishToReleases,
+      targetSdk: Number(data.targetSdk || localCfg.targetSdk || 35),
       updatedAtMs: timestampToMs(data.updatedAt),
     };
+    saveLocalConfig(resolved);
+    return resolved;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `${CONFIGS_COLLECTION}/${uid}`);
+    // Fallback cleanly to locally saved config instead of losing settings
+    console.warn('Cloud config fallback to local:', error);
+    return { ...localCfg, ownerId: uid };
   }
 }
 
 export async function saveBuilderConfig(cfg: BuilderConfigRecord): Promise<void> {
+  // Always mirror config locally so data persists even without sign-in or offline
+  saveLocalConfig({ ...cfg, ownerId: auth.currentUser?.uid || 'local' });
+
   const uid = auth.currentUser?.uid;
-  if (!uid) {
-    saveLocalConfig({ ...cfg, ownerId: 'local' });
-    return;
-  }
+  if (!uid) return;
+
   const payload = {
     ownerId: uid,
     defaultBuilderRepo: clampString(cfg.defaultBuilderRepo, 200),
@@ -335,4 +362,53 @@ export async function saveBuilderConfig(cfg: BuilderConfigRecord): Promise<void>
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${CONFIGS_COLLECTION}/${uid}`);
   }
+}
+
+// Automatically migrate any local-only builds saved before signing in into Firestore
+export async function syncLocalDataToCloud(uid: string): Promise<number> {
+  const localItems = loadLocalLibrary();
+  const pending = localItems.filter((item) => item.isLocalOnly || item.ownerId === 'local');
+  if (pending.length === 0) return 0;
+
+  let syncedCount = 0;
+  const remaining: ApkBuildRecord[] = [];
+  const pkgPattern = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)*$/;
+
+  for (const item of pending) {
+    try {
+      const validPkg = pkgPattern.test(item.packageId) ? item.packageId.slice(0, 160) : 'com.haseeb.studio';
+      await setDoc(doc(db, BUILDS_COLLECTION, item.id), {
+        ownerId: uid,
+        appName: clampString(item.appName, 100) || 'Untitled App',
+        packageId: validPkg,
+        versionName: clampString(item.versionName, 40) || '1.0.0',
+        versionCode: Math.max(1, Math.min(999999, Math.trunc(item.versionCode || 1))),
+        sourceType: item.sourceType,
+        sourceRef: clampString(item.sourceRef, 500) || 'local-source',
+        branch: clampString(item.branch, 120) || 'main',
+        stackId: clampString(item.stackId, 60) || 'android-gradle',
+        stackLabel: clampString(item.stackLabel, 80) || 'Android Native',
+        language: clampString(item.language, 60) || 'Kotlin / Java',
+        outputFormat: item.outputFormat,
+        buildMode: item.buildMode,
+        status: item.status,
+        builderRepo: clampString(item.builderRepo, 200),
+        workflowRunId: clampString(item.workflowRunId, 40),
+        workflowRunUrl: safeHttpsUrl(item.workflowRunUrl),
+        downloadUrl: safeHttpsUrl(item.downloadUrl),
+        releaseUrl: safeHttpsUrl(item.releaseUrl),
+        artifactSizeBytes: Math.max(0, Math.trunc(item.artifactSizeBytes || 0)),
+        playStoreReady: Boolean(item.playStoreReady),
+        notes: clampString(item.notes, 1000),
+        createdAt: Timestamp.fromMillis(item.createdAtMs || Date.now()),
+        updatedAt: serverTimestamp(),
+      });
+      syncedCount += 1;
+    } catch {
+      remaining.push(item);
+    }
+  }
+
+  saveLocalLibrary(remaining);
+  return syncedCount;
 }
