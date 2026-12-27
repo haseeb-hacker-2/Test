@@ -730,6 +730,7 @@ jobs:
           FORMAT: \${{ steps.source.outputs.output_format || '${opts.outputFormat}' }}
           MODE: \${{ steps.source.outputs.build_mode || '${opts.buildMode}' }}
           STACK: \${{ steps.detect.outputs.stack }}
+          PKG_ID: \${{ steps.source.outputs.package_id || '${safePkg}' }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -796,9 +797,10 @@ jobs:
           ensure_gradle_props() {
             local target="$1"
             if [ ! -f "$target/gradle.properties" ]; then
-              printf "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\\nandroid.useAndroidX=true\\nandroid.enableJetifier=true\\n" > "$target/gradle.properties"
-            elif ! grep -q "android.useAndroidX" "$target/gradle.properties"; then
-              printf "\\nandroid.useAndroidX=true\\n" >> "$target/gradle.properties"
+              printf "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\\nandroid.useAndroidX=true\\nandroid.enableJetifier=true\\nandroid.suppressUnsupportedCompileSdk=35,34,33,32,31\\n" > "$target/gradle.properties"
+            else
+              grep -q "android.useAndroidX" "$target/gradle.properties" || printf "\\nandroid.useAndroidX=true\\n" >> "$target/gradle.properties"
+              grep -q "android.suppressUnsupportedCompileSdk" "$target/gradle.properties" || printf "\\nandroid.suppressUnsupportedCompileSdk=35,34,33,32,31\\n" >> "$target/gradle.properties"
             fi
           }
 
@@ -876,6 +878,88 @@ jobs:
             fi
           fi
 
+          # Ensure AGP 8 compatibility (namespace, compileSdk, suppressUnsupportedCompileSdk, manifest package cleanup)
+          ensure_gradle_props "$BUILD_DIR"
+          python3 - "$BUILD_DIR" "$PKG_ID" <<'PYHEAL' || true
+          import os, re, sys
+
+          root = sys.argv[1]
+          fallback_pkg = re.sub(r"[^a-zA-Z0-9._]", "", (sys.argv[2] or "").strip()) or "com.haseeb.app"
+          if "." not in fallback_pkg:
+              fallback_pkg = "com.haseeb." + fallback_pkg
+
+          candidates = []
+          for rel in ("app/build.gradle", "app/build.gradle.kts", "build.gradle", "build.gradle.kts"):
+              fp = os.path.join(root, rel)
+              if os.path.isfile(fp):
+                  candidates.append(fp)
+
+          for fp in candidates:
+              with open(fp, encoding="utf-8", errors="ignore") as f:
+                  txt = f.read()
+              if not re.search(r"com\\.android\\.(?:application|library)", txt):
+                  continue
+              if not re.search(r"(?m)^[ \\t]*android[ \\t]*\\{", txt):
+                  continue
+
+              is_kts = fp.endswith(".kts")
+              mod_dir = os.path.dirname(fp)
+              manifest_paths = [
+                  os.path.join(mod_dir, "src", "main", "AndroidManifest.xml"),
+                  os.path.join(mod_dir, "AndroidManifest.xml"),
+              ]
+              manifest_path = next((p for p in manifest_paths if os.path.isfile(p)), None)
+              manifest_pkg = None
+              manifest_txt = None
+              if manifest_path:
+                  with open(manifest_path, encoding="utf-8", errors="ignore") as mf:
+                      manifest_txt = mf.read()
+                  mm = re.search(r'<manifest\\b[^>]*?\\bpackage\\s*=\\s*"([^"]+)"', manifest_txt, re.S)
+                  if not mm:
+                      mm = re.search(r"<manifest\\b[^>]*?\\bpackage\\s*=\\s*'([^']+)'", manifest_txt, re.S)
+                  if mm:
+                      manifest_pkg = mm.group(1).strip()
+
+              app_id = None
+              am = re.search(r"""applicationId\\s*(?:=\\s*)?["']([^"']+)["']""", txt)
+              if am:
+                  app_id = am.group(1).strip()
+
+              changed = False
+              has_ns = bool(re.search(r"""(?m)^[ \\t]*namespace\\s*(?:=|["'])""", txt))
+              if not has_ns:
+                  ns = manifest_pkg or app_id or fallback_pkg
+                  line = f'    namespace = "{ns}"\\n' if is_kts else f"    namespace '{ns}'\\n"
+                  txt = re.sub(r"(?m)^([ \\t]*android[ \\t]*\\{[ \\t]*\\r?\\n)", r"\\1" + line, txt, count=1)
+                  print(f"[auto-heal] Added namespace '{ns}' to {os.path.relpath(fp, root)}")
+                  changed = True
+                  has_ns = True
+
+              has_sdk = bool(re.search(r"(?m)^[ \\t]*compileSdk(?:Version)?\\b", txt))
+              if not has_sdk:
+                  line = "    compileSdk = 35\\n" if is_kts else "    compileSdk 35\\n"
+                  txt = re.sub(r"(?m)^([ \\t]*android[ \\t]*\\{[ \\t]*\\r?\\n)", r"\\1" + line, txt, count=1)
+                  print(f"[auto-heal] Added compileSdk 35 to {os.path.relpath(fp, root)}")
+                  changed = True
+
+              if changed:
+                  with open(fp, "w", encoding="utf-8") as f:
+                      f.write(txt)
+
+              if has_ns and manifest_path and manifest_txt and manifest_pkg:
+                  new_m = re.sub(
+                      r"""(<manifest\\b[^>]*?)\\s+package\\s*=\\s*(?:"[^"]*"|'[^']*')""",
+                      r"\\1",
+                      manifest_txt,
+                      count=1,
+                      flags=re.S,
+                  )
+                  if new_m != manifest_txt:
+                      with open(manifest_path, "w", encoding="utf-8") as mf:
+                          mf.write(new_m)
+                      print(f"[auto-heal] Removed deprecated package attribute from {os.path.relpath(manifest_path, root)}")
+          PYHEAL
+
           if [ -n "\${ANDROID_HOME:-}" ] && [ ! -f "$BUILD_DIR/local.properties" ]; then
             echo "sdk.dir=$ANDROID_HOME" > "$BUILD_DIR/local.properties"
           fi
@@ -902,15 +986,86 @@ jobs:
           echo "Using Gradle command: $GRADLE_CMD"
           "$GRADLE_CMD" --version || true
 
+          print_gradle_error() {
+            local log_file="$1"
+            python3 - "$log_file" <<'PYERR' || true
+          import re, sys
+
+          path = sys.argv[1]
+          with open(path, encoding="utf-8", errors="ignore") as f:
+              text = f.read()
+          lines = text.splitlines()
+
+          print("=== GRADLE FAILURE SUMMARY ===")
+          summary = []
+          in_what = False
+          for ln in lines:
+              s = ln.strip()
+              if s.startswith("* What went wrong:"):
+                  in_what = True
+                  summary.append(ln)
+                  continue
+              if in_what:
+                  if s.startswith("* Try:") or s.startswith("* Exception is:") or s.startswith("BUILD FAILED"):
+                      in_what = False
+                  else:
+                      summary.append(ln)
+          if summary:
+              for ln in summary[:25]:
+                  print(ln)
+
+          caused = [ln.strip() for ln in lines if ln.strip().startswith("Caused by:")]
+          if caused:
+              print("--- Caused by ---")
+              for ln in caused[:10]:
+                  print(ln)
+
+          comp_errs = [ln.strip() for ln in lines if re.match(r"^(e:|ERROR:|error:|\\s*>\\s+Could not|\\s*>\\s+A failure|\\s*>\\s+Namespace|\\s*>\\s+Plugin|\\s*>\\s+Failed)", ln)]
+          if comp_errs:
+              print("--- Key Error Lines ---")
+              for ln in comp_errs[:20]:
+                  print(ln)
+
+          annotation = " | ".join(
+              [re.sub(r"\\s+", " ", x).strip() for x in (summary + caused)[:6] if x.strip() and not x.strip().startswith("* What went wrong")]
+          )
+          if not annotation and comp_errs:
+              annotation = " | ".join(comp_errs[:4])
+          if annotation:
+              annotation = annotation.replace("%", "%25").replace("\\r", "").replace("\\n", " ")[:700]
+              print(f"::error::Gradle failed: {annotation}")
+          PYERR
+          }
+
+          run_gradle_logged() {
+            local cmd="$1"
+            local task="$2"
+            local log_file="$RUNNER_TEMP/gradle_build.log"
+            rm -f "$log_file"
+            set +e
+            "$cmd" "$task" --no-daemon --warning-mode=summary 2>&1 | tee "$log_file"
+            local rc=\${PIPESTATUS[0]}
+            set -e
+            if [ "$rc" -ne 0 ]; then
+              print_gradle_error "$log_file"
+            fi
+            return "$rc"
+          }
+
           TASK_MODE="$(echo "$MODE" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"
           if [ "$FORMAT" = "apk" ] || [ "$FORMAT" = "both" ]; then
-            if ! "$GRADLE_CMD" "assemble\${TASK_MODE}" --no-daemon --stacktrace; then
-              echo "Primary assemble\${TASK_MODE} failed — retrying assembleDebug with system gradle 8.11.1..."
-              "$GRADLE_CMD" assembleDebug --no-daemon --stacktrace || gradle assembleDebug --no-daemon --stacktrace
+            if ! run_gradle_logged "$GRADLE_CMD" "assemble\${TASK_MODE}"; then
+              if [ "$TASK_MODE" != "Debug" ]; then
+                echo "Primary assemble\${TASK_MODE} failed — retrying assembleDebug..."
+                run_gradle_logged "$GRADLE_CMD" "assembleDebug" || run_gradle_logged "gradle" "assembleDebug"
+              else
+                echo "assembleDebug failed with $GRADLE_CMD — retrying once with system gradle 8.11.1..."
+                run_gradle_logged "gradle" "assembleDebug"
+              fi
             fi
           fi
           if [ "$FORMAT" = "aab" ] || [ "$FORMAT" = "both" ]; then
-            "$GRADLE_CMD" "bundle\${TASK_MODE}" --no-daemon --stacktrace || "$GRADLE_CMD" bundleRelease --no-daemon --stacktrace || true
+            run_gradle_logged "$GRADLE_CMD" "bundle\${TASK_MODE}" || run_gradle_logged "$GRADLE_CMD" "bundleRelease" || true
           fi
 
           # Copy outputs back into WORKDIR if we built inside a wrapped temp root
