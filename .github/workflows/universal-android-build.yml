@@ -962,6 +962,53 @@ jobs:
                   print(f"[auto-heal] Added flat-root sourceSets mapping to {os.path.relpath(fp, root)}")
                   changed = True
 
+              # Upgrade legacy Java 6/7 compatibility (unsupported on JDK 21) to Java 8, or inject compileOptions when omitted
+              orig_java_txt = txt
+              txt = re.sub(r"\bJavaVersion\.VERSION_1_[67]\b", "JavaVersion.VERSION_1_8", txt)
+              txt = re.sub(r"\bJavaLanguageVersion\.of\(\s*[67]\s*\)", "JavaLanguageVersion.of(8)", txt)
+              if is_kts:
+                  txt = re.sub(
+                      r"""\b(sourceCompatibility|targetCompatibility)\s*=\s*["']?(?:1\.)?[67]["']?(?=\s|$|;)""",
+                      r"\1 = JavaVersion.VERSION_1_8",
+                      txt,
+                  )
+              else:
+                  txt = re.sub(
+                      r"""\b(sourceCompatibility|targetCompatibility)(?:\s*=\s*|\s+)["']?(?:1\.)?[67]["']?(?=\s|$|;)""",
+                      r"\1 JavaVersion.VERSION_1_8",
+                      txt,
+                  )
+              txt = re.sub(
+                  r"""(\bjvmTarget\s*=\s*["'])(?:1\.)?[67](["'])""",
+                  r"\g<1>1.8\g<2>",
+                  txt,
+              )
+              if txt != orig_java_txt:
+                  print(f"[auto-heal] Upgraded Java 6/7 compatibility to Java 8 in {os.path.relpath(fp, root)}")
+                  changed = True
+
+              if not re.search(r"\bcompileOptions\b", txt) and not re.search(r"(?m)^[ \t]*sourceCompatibility\b", txt):
+                  km = re.search(r"""\bjvmTarget\s*=\s*["']?(1\.8|8|11|17|21)["']?""", txt)
+                  jvm_map = {"8": "VERSION_1_8", "1.8": "VERSION_1_8", "11": "VERSION_11", "17": "VERSION_17", "21": "VERSION_21"}
+                  jv = jvm_map.get(km.group(1), "VERSION_1_8") if km else "VERSION_1_8"
+                  if is_kts:
+                      co_block = (
+                          "    compileOptions {\n"
+                          f"        sourceCompatibility = JavaVersion.{jv}\n"
+                          f"        targetCompatibility = JavaVersion.{jv}\n"
+                          "    }\n"
+                      )
+                  else:
+                      co_block = (
+                          "    compileOptions {\n"
+                          f"        sourceCompatibility JavaVersion.{jv}\n"
+                          f"        targetCompatibility JavaVersion.{jv}\n"
+                          "    }\n"
+                      )
+                  txt = re.sub(r"(?m)^([ \t]*android[ \t]*\{[ \t]*\r?\n)", r"\1" + co_block, txt, count=1)
+                  print(f"[auto-heal] Added compileOptions (JavaVersion.{jv}) to {os.path.relpath(fp, root)}")
+                  changed = True
+
               if changed:
                   with open(fp, "w", encoding="utf-8") as f:
                       f.write(txt)
