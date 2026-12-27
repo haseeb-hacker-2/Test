@@ -128,6 +128,8 @@ jobs:
         id: source
         shell: bash
         env:
+          GIT_TERMINAL_PROMPT: "0"
+          SOURCE_TOKEN: \${{ secrets.SOURCE_REPO_TOKEN || secrets.GH_PAT || '' }}
           INPUT_REPO: \${{ inputs.source_repo }}
           INPUT_BRANCH: \${{ inputs.source_branch }}
           INPUT_STACK: \${{ inputs.stack_type }}
@@ -201,11 +203,32 @@ jobs:
               echo "::error::Only valid https://github.com/owner/repo URLs are allowed."
               exit 1
             fi
+
+            do_clone() {
+              if [ -n "$SOURCE_TOKEN" ]; then
+                AUTH_B64="$(printf 'x-access-token:%s' "$SOURCE_TOKEN" | base64 | tr -d '\\n')"
+                git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic \${AUTH_B64}" clone "$@"
+              else
+                git clone "$@"
+              fi
+            }
+
             BRANCH="\${EFF_BRANCH:-main}"
-            if ! git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$WORKDIR" 2>/dev/null; then
+            CLONE_LOG="$RUNNER_TEMP/haseeb-clone.log"
+            rm -f "$CLONE_LOG"
+            if ! do_clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$WORKDIR" 2>"$CLONE_LOG"; then
+              if grep -qiE "could not read Username|Authentication failed|Repository not found|403|404" "$CLONE_LOG"; then
+                cat "$CLONE_LOG" || true
+                echo "::error::Cannot access '$EFF_REPO'. Either the repository name is misspelled (case-sensitive) or it is PRIVATE. Fix: (1) verify repo name, (2) make it Public, (3) add a SOURCE_REPO_TOKEN secret in this builder repo, (4) set Builder Repo to the same repo, or (5) upload via ZIP."
+                exit 1
+              fi
               echo "Branch '$BRANCH' not found, cloning default branch..."
               rm -rf "$WORKDIR" && mkdir -p "$WORKDIR"
-              git clone --depth 1 "$REPO_URL" "$WORKDIR"
+              if ! do_clone --depth 1 "$REPO_URL" "$WORKDIR" 2>"$CLONE_LOG"; then
+                cat "$CLONE_LOG" || true
+                echo "::error::Failed to clone '$EFF_REPO'. Check the repository URL/name and ensure it is public (or configure SOURCE_REPO_TOKEN secret)."
+                exit 1
+              fi
             fi
           else
             echo "Using repository files in current checkout..."

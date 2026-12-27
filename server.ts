@@ -742,8 +742,9 @@ app.post('/api/github/dispatch', async (req: Request, res: Response) => {
     }
 
     let externalSource = '';
+    let srcRef: { owner: string; repo: string; branch?: string } | null = null;
     if (d.sourceRepoUrl.trim()) {
-      const srcRef = parseGitHubRepoUrl(d.sourceRepoUrl.trim());
+      srcRef = parseGitHubRepoUrl(d.sourceRepoUrl.trim());
       if (!srcRef) {
         res.status(400).json({ error: 'Source repository must be a valid github.com URL or owner/repo.' });
         return;
@@ -776,6 +777,204 @@ app.post('/api/github/dispatch', async (req: Request, res: Response) => {
       defaultPackageId: safePkg,
     });
 
+    // Verify external source repo BEFORE starting Actions (catches typos like Haseeb vs Haseebb and private repos!)
+    let resolvedSourceBranch = externalSource ? d.sourceBranch || 'main' : d.sourceBranch || targetBranch;
+    if (externalSource && srcRef) {
+      const srcMetaRes = await githubFetch(
+        `/repos/${encodeURIComponent(srcRef.owner)}/${encodeURIComponent(srcRef.repo)}`,
+        token,
+        { cache: 'no-store' },
+      );
+      if (srcMetaRes.status === 404) {
+        res.status(404).json({
+          error: `Source repository "${srcRef.owner}/${srcRef.repo}" was not found (404). Check the exact repository name and token access.`,
+        });
+        return;
+      }
+      if (srcMetaRes.ok) {
+        const srcMeta = (await srcMetaRes.json()) as {
+          private: boolean;
+          default_branch?: string;
+        };
+        resolvedSourceBranch = srcRef.branch || d.sourceBranch || srcMeta.default_branch || 'main';
+        // Confirm branch exists, else fall back to default_branch
+        const srcBranchRes = await githubFetch(
+          `/repos/${encodeURIComponent(srcRef.owner)}/${encodeURIComponent(srcRef.repo)}/branches/${encodeURIComponent(resolvedSourceBranch)}`,
+          token,
+          { cache: 'no-store' },
+        );
+        if (!srcBranchRes.ok && srcMeta.default_branch) {
+          resolvedSourceBranch = srcMeta.default_branch;
+        }
+
+        // Private external repo: auto-check if builder has SOURCE_REPO_TOKEN/GH_PAT; if not, mirror zipball automatically!
+        if (srcMeta.private) {
+          let hasSourceSecret = false;
+          const secretsRes = await githubFetch(
+            `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/actions/secrets`,
+            token,
+            { cache: 'no-store' },
+          );
+          if (secretsRes.ok) {
+            const secretsJson = (await secretsRes.json()) as {
+              secrets?: Array<{ name: string }>;
+            };
+            hasSourceSecret = (secretsJson.secrets || []).some(
+              (s) => s.name === 'SOURCE_REPO_TOKEN' || s.name === 'GH_PAT',
+            );
+          }
+
+          if (!hasSourceSecret) {
+            const zipRes = await githubFetch(
+              `/repos/${encodeURIComponent(srcRef.owner)}/${encodeURIComponent(srcRef.repo)}/zipball/${encodeURIComponent(resolvedSourceBranch)}`,
+              token,
+              { redirect: 'follow' },
+            );
+            if (!zipRes.ok) {
+              res.status(403).json({
+                error: `"${srcRef.owner}/${srcRef.repo}" is a Private repo and could not be mirrored (${zipRes.status}). Make it Public, set Builder Repo to "${srcRef.owner}/${srcRef.repo}", add a SOURCE_REPO_TOKEN secret, or upload it as a ZIP.`,
+              });
+              return;
+            }
+            const zipBuf = Buffer.from(await zipRes.arrayBuffer());
+            const loaded = await JSZip.loadAsync(zipBuf);
+            const rawFiles = Object.keys(loaded.files).filter((k) => !loaded.files[k].dir);
+            // Strip GitHub zipball root folder (e.g. owner-repo-sha/)
+            const entries = rawFiles
+              .map((orig) => {
+                const slash = orig.indexOf('/');
+                const stripped = slash >= 0 ? orig.slice(slash + 1) : orig;
+                return { original: orig, clean: sanitizeZipPath(stripped) };
+              })
+              .filter((e): e is { original: string; clean: string } => e.clean !== null);
+
+            if (entries.length === 0) {
+              res.status(400).json({ error: `Private repository "${srcRef.owner}/${srcRef.repo}" has no buildable source files.` });
+              return;
+            }
+            if (entries.length > 350) {
+              res.status(400).json({
+                error: `Private repository "${srcRef.owner}/${srcRef.repo}" has ${entries.length} files (auto-sync supports up to 350). Set Builder Repo to "${srcRef.owner}/${srcRef.repo}" itself, make it Public, or add a SOURCE_REPO_TOKEN secret.`,
+              });
+              return;
+            }
+
+            const repoPath = `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}`;
+            const treeEntries: Array<{ path: string; mode: '100644'; type: 'blob'; sha: string }> = [];
+            const batchSize = 12;
+            for (let i = 0; i < entries.length; i += batchSize) {
+              const slice = entries.slice(i, i + batchSize);
+              const blobs = await Promise.all(
+                slice.map(async ({ original, clean }) => {
+                  const buf = await loaded.files[original].async('nodebuffer');
+                  const bRes = await githubFetch(`${repoPath}/git/blobs`, token, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content: buf.toString('base64'), encoding: 'base64' }),
+                  });
+                  if (!bRes.ok) throw new Error(`Failed syncing ${clean} (${bRes.status}).`);
+                  const bJson = (await bRes.json()) as { sha: string };
+                  return { path: clean, mode: '100644' as const, type: 'blob' as const, sha: bJson.sha };
+                }),
+              );
+              treeEntries.push(...blobs);
+            }
+
+            const [wfBlobRes, cfgBlobRes] = await Promise.all([
+              githubFetch(`${repoPath}/git/blobs`, token, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content: Buffer.from(workflowYaml, 'utf8').toString('base64'), encoding: 'base64' }),
+              }),
+              githubFetch(`${repoPath}/git/blobs`, token, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  content: Buffer.from(
+                    JSON.stringify(
+                      {
+                        source_repo: '',
+                        source_branch: '',
+                        stack_type: d.stackId || 'auto',
+                        output_format: d.outputFormat,
+                        build_mode: d.buildMode,
+                        app_name: d.appName,
+                        package_id: safePkg,
+                        version_name: d.versionName,
+                        version_code: String(d.versionCode),
+                        publish_release: String(d.publishRelease),
+                      },
+                      null,
+                      2,
+                    ),
+                    'utf8',
+                  ).toString('base64'),
+                  encoding: 'base64',
+                }),
+              }),
+            ]);
+            if (!wfBlobRes.ok || !cfgBlobRes.ok) throw new Error('Failed uploading workflow metadata for private repo build.');
+            const wfBlob = (await wfBlobRes.json()) as { sha: string };
+            const cfgBlob = (await cfgBlobRes.json()) as { sha: string };
+            treeEntries.push({ path: WORKFLOW_FILE_PATH, mode: '100644', type: 'blob', sha: wfBlob.sha });
+            treeEntries.push({ path: '.haseeb-build.json', mode: '100644', type: 'blob', sha: cfgBlob.sha });
+
+            const treeRes = await githubFetch(`${repoPath}/git/trees`, token, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ tree: treeEntries }),
+            });
+            if (!treeRes.ok) throw new Error(`Failed creating private build tree (${treeRes.status}).`);
+            const treeJson = (await treeRes.json()) as { sha: string };
+
+            const commitRes = await githubFetch(`${repoPath}/git/commits`, token, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                message: `build(${d.appName}): sync private repo ${srcRef.owner}/${srcRef.repo}`,
+                tree: treeJson.sha,
+                parents: [commitSha],
+              }),
+            });
+            if (!commitRes.ok) throw new Error(`Failed creating private build commit (${commitRes.status}).`);
+            const commitJson = (await commitRes.json()) as { sha: string };
+
+            const slug = d.appName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'app';
+            const buildBranch = `build/priv-${slug}-${Date.now().toString(36)}`;
+            const refRes = await githubFetch(`${repoPath}/git/refs`, token, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ref: `refs/heads/${buildBranch}`, sha: commitJson.sha }),
+            });
+            if (!refRes.ok) throw new Error(`Failed creating build branch "${buildBranch}" (${refRes.status}).`);
+
+            await new Promise((resolve) => setTimeout(resolve, 2200));
+            let latestRun: { id: number; html_url: string; status: string } | undefined;
+            const runsRes = await githubFetch(
+              `${repoPath}/actions/runs?branch=${encodeURIComponent(buildBranch)}&per_page=2&_t=${Date.now()}`,
+              token,
+              { cache: 'no-store' },
+            );
+            if (runsRes.ok) {
+              const runsData = (await runsRes.json()) as {
+                workflow_runs?: Array<{ id: number; html_url: string; status: string }>;
+              };
+              latestRun = runsData.workflow_runs?.[0];
+            }
+
+            res.json({
+              ok: true,
+              builderRepo: `${builderRef.owner}/${builderRef.repo}`,
+              workflowRunId: latestRun ? String(latestRun.id) : undefined,
+              workflowRunUrl: latestRun?.html_url || `https://github.com/${builderRef.owner}/${builderRef.repo}/actions`,
+              status: latestRun?.status === 'in_progress' ? 'building' : 'queued',
+            });
+            return;
+          }
+        }
+      }
+    }
+
     if (d.autoDeployWorkflow) {
       const upsertRes = await upsertWorkflowFile(builderRef.owner, builderRef.repo, targetBranch, workflowYaml, token);
       if (upsertRes.changed) {
@@ -785,7 +984,7 @@ app.post('/api/github/dispatch', async (req: Request, res: Response) => {
 
     const triggerInputs = {
       source_repo: externalSource,
-      source_branch: externalSource ? d.sourceBranch || 'main' : d.sourceBranch || targetBranch,
+      source_branch: resolvedSourceBranch,
       stack_type: d.stackId || 'auto',
       output_format: d.outputFormat,
       build_mode: d.buildMode,

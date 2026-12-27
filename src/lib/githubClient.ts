@@ -782,8 +782,9 @@ export async function dispatchRepoBuild(
       }),
     async () => {
       let externalSource = '';
+      let srcRef: { owner: string; repo: string; branch?: string } | null = null;
       if (payload.sourceRepoUrl.trim()) {
-        const srcRef = parseGitHubRepoUrl(payload.sourceRepoUrl.trim());
+        srcRef = parseGitHubRepoUrl(payload.sourceRepoUrl.trim());
         if (!srcRef) throw new Error('Invalid source repository URL.');
         if (`${srcRef.owner}/${srcRef.repo}`.toLowerCase() !== `${builderRef.owner}/${builderRef.repo}`.toLowerCase()) {
           externalSource = `https://github.com/${srcRef.owner}/${srcRef.repo}`;
@@ -796,6 +797,55 @@ export async function dispatchRepoBuild(
         payload.builderBranch || 'main',
         token,
       );
+
+      let effectiveSourceBranch = externalSource
+        ? payload.sourceBranch || 'main'
+        : payload.sourceBranch || targetBranch;
+
+      if (externalSource && srcRef) {
+        const srcMetaRes = await directGitHubFetch(
+          `/repos/${encodeURIComponent(srcRef.owner)}/${encodeURIComponent(srcRef.repo)}`,
+          token,
+          { cache: 'no-store' },
+        );
+        if (srcMetaRes.status === 404) {
+          throw new Error(
+            `Source repository "${srcRef.owner}/${srcRef.repo}" was not found (404). Check the exact repository name and token access.`,
+          );
+        }
+        if (srcMetaRes.ok) {
+          const srcMeta = (await srcMetaRes.json()) as { private: boolean; default_branch?: string };
+          effectiveSourceBranch = srcRef.branch || payload.sourceBranch || srcMeta.default_branch || 'main';
+          const srcBranchRes = await directGitHubFetch(
+            `/repos/${encodeURIComponent(srcRef.owner)}/${encodeURIComponent(srcRef.repo)}/branches/${encodeURIComponent(effectiveSourceBranch)}`,
+            token,
+            { cache: 'no-store' },
+          );
+          if (!srcBranchRes.ok && srcMeta.default_branch) {
+            effectiveSourceBranch = srcMeta.default_branch;
+          }
+
+          if (srcMeta.private) {
+            let hasSourceSecret = false;
+            const secretsRes = await directGitHubFetch(
+              `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/actions/secrets`,
+              token,
+              { cache: 'no-store' },
+            );
+            if (secretsRes.ok) {
+              const secretsJson = (await secretsRes.json()) as { secrets?: Array<{ name: string }> };
+              hasSourceSecret = (secretsJson.secrets || []).some(
+                (s) => s.name === 'SOURCE_REPO_TOKEN' || s.name === 'GH_PAT',
+              );
+            }
+            if (!hasSourceSecret) {
+              throw new Error(
+                `"${srcRef.owner}/${srcRef.repo}" is a Private repo. Your separate builder repo (${builderRef.owner}/${builderRef.repo}) cannot clone it without auth. Fix: (1) set Builder Repo to "${srcRef.owner}/${srcRef.repo}" itself, (2) upload as ZIP, (3) make the repo Public, or (4) add a SOURCE_REPO_TOKEN secret in GitHub Actions settings.`,
+              );
+            }
+          }
+        }
+      }
 
       const safePkg = sanitizePackageId(payload.packageId);
       const workflowYaml = generateUniversalWorkflowYaml({
@@ -820,10 +870,6 @@ export async function dispatchRepoBuild(
           await new Promise((r) => setTimeout(r, 2500));
         }
       }
-
-      const effectiveSourceBranch = externalSource
-        ? payload.sourceBranch || 'main'
-        : payload.sourceBranch || targetBranch;
 
       const triggerInputs = {
         source_repo: externalSource,
