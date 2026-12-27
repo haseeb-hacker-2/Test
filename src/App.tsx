@@ -47,9 +47,9 @@ function ForgeWorkspace() {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
       if (saved === 'dark') return true;
       if (saved === 'light') return false;
-      return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+      return true;
     } catch {
-      return false;
+      return true;
     }
   });
 
@@ -286,7 +286,7 @@ function ForgeWorkspace() {
   }
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100">
       <Sidebar
         activeView={activeView}
         onSelectView={setActiveView}

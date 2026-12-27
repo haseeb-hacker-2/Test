@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  Eye,
+  EyeOff,
+  FolderArchive,
   GitBranch,
   KeyRound,
   Loader2,
@@ -13,8 +17,10 @@ import {
   createBuilderRepo,
   deployUniversalWorkflow,
   fetchGitHubRepos,
+  getTransportLabel,
   verifyGitHubToken,
 } from '../lib/githubClient';
+import { parseGitHubRepoUrl } from '../shared/stackCatalog';
 import { DEFAULT_WORKFLOW_OPTIONS, generateUniversalWorkflowYaml } from '../shared/workflowGenerator';
 import type {
   BuilderConfigRecord,
@@ -35,6 +41,8 @@ interface SetupGateViewProps {
   onClose: () => void;
 }
 
+type SetupMode = 'github' | 'offline';
+
 export function SetupGateView({
   githubToken,
   githubUser,
@@ -45,7 +53,9 @@ export function SetupGateView({
   onComplete,
   onClose,
 }: SetupGateViewProps) {
+  const [setupMode, setSetupMode] = useState<SetupMode>('github');
   const [tokenInput, setTokenInput] = useState(githubToken);
+  const [showToken, setShowToken] = useState(false);
   const [builderRepo, setBuilderRepo] = useState(config.defaultBuilderRepo);
   const [branch, setBranch] = useState(config.defaultBranch || 'main');
   const [outputFormat, setOutputFormat] = useState<OutputFormat>(config.defaultOutputFormat || 'both');
@@ -56,98 +66,141 @@ export function SetupGateView({
   const [verifying, setVerifying] = useState(false);
   const [creatingRepo, setCreatingRepo] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [errorDetail, setErrorDetail] = useState<{ title: string; message: string; hint?: string } | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string>('');
 
-  const handleVerifyToken = async () => {
+  const showError = (title: string, err: unknown, hint?: string) => {
+    const message = err instanceof Error ? err.message : String(err || 'Unknown error occurred.');
+    setSuccessMsg('');
+    setErrorDetail({ title, message, hint });
+  };
+
+  const handleVerifyToken = async (): Promise<GitHubUserSummary | null> => {
     const trimmed = tokenInput.trim();
     if (!trimmed) {
-      setFeedback({ type: 'err', text: 'Enter your GitHub Personal Access Token to verify.' });
-      return;
+      showError(
+        'Token missing',
+        'Please paste your GitHub Personal Access Token (starts with ghp_ or github_pat_).',
+        'If you do not want to use a token right now, switch to "Offline ZIP Mode" above or tap × to close.',
+      );
+      return null;
     }
+
     setVerifying(true);
-    setFeedback(null);
+    setErrorDetail(null);
+    setSuccessMsg('');
     try {
       const user = await verifyGitHubToken(trimmed);
       const repos = await fetchGitHubRepos(trimmed);
       onConnect(trimmed, user, repos);
-      setFeedback({
-        type: 'ok',
-        text: `Connected to @${user.login} (${repos.length} repositories loaded).`,
-      });
+      if (!builderRepo && repos.length > 0) {
+        const suggested = repos.find((r) => r.name.toLowerCase().includes('builder')) || repos[0];
+        setBuilderRepo(suggested.fullName);
+        setBranch(suggested.defaultBranch || 'main');
+      }
+      setSuccessMsg(`Connected to @${user.login} (${repos.length} repositories ready).`);
+      return user;
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Unable to verify token.',
-      });
+      showError(
+        'GitHub connection failed',
+        err,
+        'Use a Classic token with both "repo" and "workflow" checkboxes enabled. Transport: ' + getTransportLabel(),
+      );
+      return null;
     } finally {
       setVerifying(false);
     }
   };
 
   const handleQuickCreateRepo = async () => {
-    if (!githubToken) {
-      setFeedback({ type: 'err', text: 'Verify your GitHub token first before creating a builder repository.' });
-      return;
+    setErrorDetail(null);
+    setSuccessMsg('');
+    let activeToken = githubToken;
+    let activeUser = githubUser;
+
+    if (!activeToken) {
+      const verified = await handleVerifyToken();
+      if (!verified) return;
+      activeToken = tokenInput.trim();
+      activeUser = verified;
     }
+
     setCreatingRepo(true);
-    setFeedback(null);
     try {
-      const created = await createBuilderRepo(newRepoName.trim() || 'haseeb-studio-builder', true, githubToken);
+      const created = await createBuilderRepo(newRepoName.trim() || 'haseeb-studio-builder', true, activeToken);
       const yaml = generateUniversalWorkflowYaml({
         ...DEFAULT_WORKFLOW_OPTIONS,
         outputFormat,
         buildMode,
         publishToRelease: publishToReleases,
       });
-      await deployUniversalWorkflow(created.fullName, created.defaultBranch || 'main', yaml, githubToken);
+      await deployUniversalWorkflow(created.fullName, created.defaultBranch || 'main', yaml, activeToken);
       setBuilderRepo(created.fullName);
       setBranch(created.defaultBranch || 'main');
 
-      const refreshedRepos = await fetchGitHubRepos(githubToken);
-      if (githubUser) onConnect(githubToken, githubUser, refreshedRepos);
-
-      setFeedback({
-        type: 'ok',
-        text: `Created ${created.fullName} and installed the universal APK/AAB workflow.`,
-      });
+      const refreshedRepos = await fetchGitHubRepos(activeToken);
+      if (activeUser) onConnect(activeToken, activeUser, refreshedRepos);
+      setSuccessMsg(`Created ${created.fullName} and installed the universal APK/AAB workflow.`);
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Could not create builder repository.',
-      });
+      showError(
+        'Could not create builder repo',
+        err,
+        'Try entering a different repo name (e.g. haseeb-apk-runner) or pick an existing repo from your list.',
+      );
     } finally {
       setCreatingRepo(false);
     }
   };
 
   const handleFinishSetup = async () => {
+    setErrorDetail(null);
+    setSuccessMsg('');
     setSaving(true);
-    setFeedback(null);
+
     try {
+      // If user is in GitHub mode and pasted a token without pressing Verify first, verify it automatically!
+      if (setupMode === 'github' && tokenInput.trim() && !githubUser) {
+        const verified = await handleVerifyToken();
+        if (!verified) {
+          setSaving(false);
+          return;
+        }
+      }
+
+      const trimmedRepo = builderRepo.trim();
+      if (setupMode === 'github' && trimmedRepo && !parseGitHubRepoUrl(trimmedRepo)) {
+        showError(
+          'Invalid Builder Repository',
+          `"${trimmedRepo}" is not a valid GitHub repository format.`,
+          'Use owner/repo format, for example: haseeb-hacker-2/Test',
+        );
+        setSaving(false);
+        return;
+      }
+
       await onSaveConfig({
         ...config,
-        defaultBuilderRepo: builderRepo.trim(),
+        defaultBuilderRepo: setupMode === 'github' ? trimmedRepo : '',
         defaultBranch: branch.trim() || 'main',
         defaultOutputFormat: outputFormat,
         defaultBuildMode: buildMode,
         publishToReleases,
       });
+
       onComplete();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Could not save setup preferences.',
-      });
+      showError('Could not save setup', err);
+    } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
-      {/* Top bar with prominent Close (X) option */}
-      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 bg-black border border-slate-200 dark:border-slate-700">
+    <div className="min-h-screen w-full bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 flex flex-col">
+      {/* Clean top bar with prominent Close (X) button */}
+      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800/80 bg-white/95 dark:bg-[#0F0F12]/95 backdrop-blur shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-black border border-amber-500/40">
             <img
               src="/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg"
               alt="HASEEB logo"
@@ -155,7 +208,7 @@ export function SetupGateView({
               className="w-full h-full object-cover"
             />
           </div>
-          <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
+          <span className="text-base font-bold tracking-wider text-zinc-900 dark:text-white whitespace-nowrap">
             HASEEB
           </span>
         </div>
@@ -165,282 +218,354 @@ export function SetupGateView({
           onClick={onClose}
           aria-label="Close setup and continue"
           title="Close setup"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
         >
           <X className="w-5 h-5" />
         </button>
       </header>
 
-      {/* Main Centered Split Setup Layout */}
+      {/* Main Centered Luxury Studio Setup Card */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-5xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch shadow-xs">
-          {/* Left architectural column */}
-          <div className="lg:col-span-5 bg-slate-900 text-white relative flex flex-col justify-between p-7 sm:p-8 overflow-hidden">
-            <img
-              src="/src/assets/images/builder_studio_banner_1798337373878.jpg"
-              alt="Modular build studio surface"
-              referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover opacity-20 mix-blend-luminosity pointer-events-none"
-            />
-            <div className="relative z-10 space-y-5">
-              <div className="w-16 h-16 rounded-xl overflow-hidden border border-amber-500/30 bg-black">
+        <div className="w-full max-w-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm">
+          {/* Emblem Hero Header */}
+          <div className="px-6 sm:px-8 pt-8 pb-6 bg-zinc-950 text-white border-b border-zinc-800 relative overflow-hidden">
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(212,161,56,0.16),_transparent_65%)] pointer-events-none" />
+            <div className="relative z-10 flex items-center gap-5">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border border-amber-500/40 bg-black shrink-0 shadow-lg">
                 <img
                   src="/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg"
-                  alt="HASEEB Studio logo mark"
+                  alt="HASEEB Studio emblem"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
               </div>
-
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-teal-300 tracking-wide">
-                  Initial Workspace Setup
-                </p>
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-balance">
-                  Configure once, build any Android app.
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+                  HASEEB Setup
                 </h1>
-                <p className="text-sm text-slate-300 leading-relaxed pt-1">
-                  Connect your GitHub Actions runner to compile APKs and Play Store AAB bundles from any repository link or local ZIP/folder.
+                <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+                  Connect GitHub for direct cloud APK/AAB builds, or choose Offline ZIP Mode with zero token required.
                 </p>
-              </div>
-            </div>
-
-            <div className="relative z-10 pt-8 mt-8 border-t border-white/10 space-y-3 text-xs text-slate-300">
-              <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />
-                <span>Auto-detects 14 coding languages & frameworks automatically.</span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />
-                <span>Supports both direct APK downloads and signed Play Store AAB bundles.</span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <Shield className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />
-                <span>GitHub token stays strictly in memory for this session only.</span>
+                <p className="text-[11px] font-mono text-amber-400/90 mt-1.5">
+                  com.haseeb.studio · Android API 35
+                </p>
               </div>
             </div>
           </div>
 
-          {/* Right Setup Form column */}
-          <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
-            <div className="space-y-5">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                  Workspace Setup
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Complete these steps to enable one-click cloud builds, or close with the cross button to explore first.
-                </p>
-              </div>
-
-              {feedback && (
-                <div
-                  role="status"
-                  className={`p-3 rounded-lg border text-xs ${
-                    feedback.type === 'ok'
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300'
-                      : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 text-red-800 dark:text-red-300'
-                  }`}
-                >
-                  {feedback.text}
-                </div>
-              )}
-
-              {/* Step 1: GitHub Token */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="setup-token"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
-                  >
-                    <KeyRound className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-                    1. GitHub Personal Access Token
-                  </label>
-                  <a
-                    href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=HASEEB"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline whitespace-nowrap"
-                  >
-                    Create token
-                  </a>
-                </div>
-
-                {githubUser ? (
-                  <div className="flex items-center gap-3 px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
-                      Verified as @{githubUser.login}
-                    </span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400 ml-auto whitespace-nowrap">
-                      {githubRepos.length} repos
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex flex-col sm:flex-row gap-2.5">
-                    <input
-                      id="setup-token"
-                      type="password"
-                      value={tokenInput}
-                      onChange={(e) => setTokenInput(e.target.value)}
-                      placeholder="ghp_... or github_pat_..."
-                      autoComplete="off"
-                      className="flex-1 h-10 px-3 text-sm font-mono bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleVerifyToken}
-                      disabled={verifying}
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-                    >
-                      {verifying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                      Verify Token
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Step 2: Builder Repository */}
-              <div className="space-y-2.5">
-                <label
-                  htmlFor="setup-builder-repo"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
-                >
-                  <GitBranch className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-                  2. Builder Repository (owner/repo)
-                </label>
-
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                  <input
-                    id="setup-builder-repo"
-                    type="text"
-                    value={builderRepo}
-                    onChange={(e) => setBuilderRepo(e.target.value)}
-                    placeholder="username/haseeb-studio-builder"
-                    className="sm:col-span-8 h-10 px-3 text-sm font-mono bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-                  />
-                  <input
-                    type="text"
-                    value={branch}
-                    onChange={(e) => setBranch(e.target.value)}
-                    placeholder="main"
-                    aria-label="Default branch"
-                    className="sm:col-span-4 h-10 px-3 text-sm font-mono bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={newRepoName}
-                    onChange={(e) => setNewRepoName(e.target.value)}
-                    placeholder="haseeb-studio-builder"
-                    aria-label="New builder repository name"
-                    className="w-44 h-9 px-3 text-xs font-mono bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleQuickCreateRepo}
-                    disabled={creatingRepo || !githubToken}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800 hover:bg-teal-50 dark:hover:bg-teal-950/40 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
-                  >
-                    {creatingRepo ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                    Auto-Create & Install Workflow
-                  </button>
-                </div>
-              </div>
-
-              {/* Step 3: Default Output Preferences */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                <div>
-                  <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-                    3. Default Output
-                  </span>
-                  <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
-                    {(
-                      [
-                        { id: 'apk', label: 'APK' },
-                        { id: 'aab', label: 'AAB' },
-                        { id: 'both', label: 'Both' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setOutputFormat(opt.id)}
-                        className={`py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                          outputFormat === opt.id
-                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                            : 'text-slate-600 dark:text-slate-400'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-                    Default Mode
-                  </span>
-                  <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
-                    <button
-                      type="button"
-                      onClick={() => setBuildMode('debug')}
-                      className={`py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                        buildMode === 'debug'
-                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400'
-                      }`}
-                    >
-                      Debug
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setBuildMode('release')}
-                      className={`py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                        buildMode === 'release'
-                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400'
-                      }`}
-                    >
-                      Release
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <label className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={publishToReleases}
-                  onChange={(e) => setPublishToReleases(e.target.checked)}
-                  className="mt-0.5 accent-teal-700"
-                />
-                <span>
-                  Publish built packages to GitHub Releases so APK Library links stay permanent.
-                </span>
-              </label>
-            </div>
-
-            {/* Footer actions */}
-            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-6 sm:p-8 space-y-6">
+            {/* Mode Switcher */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
               <button
                 type="button"
-                onClick={onClose}
-                className="px-4 py-2.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-lg transition-colors whitespace-nowrap"
+                onClick={() => {
+                  setSetupMode('github');
+                  setErrorDetail(null);
+                }}
+                className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                  setupMode === 'github'
+                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-amber-300 shadow-xs'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                }`}
               >
-                Skip for now
+                <KeyRound className="w-3.5 h-3.5" />
+                Connect GitHub
               </button>
               <button
                 type="button"
-                onClick={handleFinishSetup}
+                onClick={() => {
+                  setSetupMode('offline');
+                  setErrorDetail(null);
+                }}
+                className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                  setupMode === 'offline'
+                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-amber-300 shadow-xs'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                }`}
+              >
+                <FolderArchive className="w-3.5 h-3.5" />
+                Offline ZIP Mode
+              </button>
+            </div>
+
+            {/* Crystal-Clear Visible Error Panel */}
+            {errorDetail && (
+              <div
+                role="alert"
+                className="p-4 rounded-xl border border-red-300 dark:border-red-900/80 bg-red-50 dark:bg-red-950/45 space-y-1.5"
+              >
+                <div className="flex items-start gap-2.5 text-red-800 dark:text-red-300">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="min-w-0 space-y-1">
+                    <div className="text-sm font-semibold">{errorDetail.title}</div>
+                    <p className="text-xs leading-relaxed break-words">{errorDetail.message}</p>
+                    {errorDetail.hint && (
+                      <p className="text-xs text-red-700/90 dark:text-red-200/80 pt-1">
+                        Fix: {errorDetail.hint}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Success Banner */}
+            {successMsg && (
+              <div
+                role="status"
+                className="p-3.5 rounded-xl border border-emerald-300 dark:border-emerald-900/80 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 flex items-start gap-2.5 text-xs"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{successMsg}</span>
+              </div>
+            )}
+
+            {setupMode === 'github' ? (
+              <div className="space-y-5">
+                {/* 01 Token */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="setup-token"
+                      className="text-xs font-semibold text-zinc-800 dark:text-zinc-200"
+                    >
+                      01. GitHub Personal Access Token
+                    </label>
+                    <a
+                      href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=HASEEB"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs font-medium text-amber-700 dark:text-amber-400 hover:underline whitespace-nowrap"
+                    >
+                      Generate Classic Token
+                    </a>
+                  </div>
+
+                  {githubUser ? (
+                    <div className="flex items-center justify-between gap-3 px-4 py-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <span className="text-sm font-medium text-zinc-900 dark:text-white truncate">
+                          @{githubUser.login}
+                        </span>
+                      </div>
+                      <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
+                        {githubRepos.length} repos loaded
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <div className="relative flex-1">
+                        <input
+                          id="setup-token"
+                          type={showToken ? 'text' : 'password'}
+                          value={tokenInput}
+                          onChange={(e) => setTokenInput(e.target.value)}
+                          placeholder="ghp_... or github_pat_..."
+                          autoComplete="off"
+                          className="w-full h-11 pl-3.5 pr-10 text-sm font-mono bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowToken((v) => !v)}
+                          aria-label={showToken ? 'Hide token' : 'Show token'}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                        >
+                          {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleVerifyToken()}
+                        disabled={verifying}
+                        className="inline-flex items-center justify-center gap-2 px-5 h-11 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                      >
+                        {verifying ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                        Test Token
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <Shield className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>Stored in session memory only · Works directly on Android APK & Web</span>
+                  </div>
+                </div>
+
+                {/* 02 Builder Repo */}
+                <div className="space-y-2.5">
+                  <label
+                    htmlFor="setup-builder-repo"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200"
+                  >
+                    <GitBranch className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    02. Builder Repository (owner/repo)
+                  </label>
+
+                  {githubRepos.length > 0 && (
+                    <select
+                      aria-label="Select an existing repository"
+                      value={githubRepos.some((r) => r.fullName === builderRepo) ? builderRepo : ''}
+                      onChange={(e) => {
+                        const found = githubRepos.find((r) => r.fullName === e.target.value);
+                        if (found) {
+                          setBuilderRepo(found.fullName);
+                          setBranch(found.defaultBranch || 'main');
+                        }
+                      }}
+                      className="w-full h-10 px-3 text-xs font-mono bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    >
+                      <option value="">Pick from your repositories...</option>
+                      {githubRepos.map((r) => (
+                        <option key={r.id} value={r.fullName}>
+                          {r.fullName} {r.private ? '(private)' : '(public)'}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                    <input
+                      id="setup-builder-repo"
+                      type="text"
+                      value={builderRepo}
+                      onChange={(e) => setBuilderRepo(e.target.value)}
+                      placeholder="haseeb-hacker-2/Test"
+                      className="sm:col-span-8 h-11 px-3.5 text-sm font-mono bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                    <input
+                      type="text"
+                      value={branch}
+                      onChange={(e) => setBranch(e.target.value)}
+                      placeholder="main"
+                      aria-label="Default branch"
+                      className="sm:col-span-4 h-11 px-3.5 text-sm font-mono bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <input
+                      type="text"
+                      value={newRepoName}
+                      onChange={(e) => setNewRepoName(e.target.value)}
+                      placeholder="haseeb-studio-builder"
+                      aria-label="New builder repository name"
+                      className="w-48 h-9 px-3 text-xs font-mono bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleQuickCreateRepo()}
+                      disabled={creatingRepo}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-amber-800 dark:text-amber-300 border border-amber-500/40 hover:bg-amber-500/10 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                    >
+                      {creatingRepo ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                      Auto-Create & Install Workflow
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="p-5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5 text-sm">
+                <h3 className="font-semibold text-zinc-900 dark:text-white">
+                  Build without a GitHub Token
+                </h3>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                  You can use HASEEB right away without entering any token. Inspect any project link or ZIP/folder, auto-detect all 14 coding languages, customize the universal workflow YAML, and download a Ready-to-Build Bundle ZIP to upload on GitHub manually.
+                </p>
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  You can connect your GitHub token anytime later from GitHub Setup.
+                </p>
+              </div>
+            )}
+
+            {/* 03 Default Output Preferences */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+              <div>
+                <span className="block text-xs font-semibold text-zinc-800 dark:text-zinc-200 mb-1.5">
+                  Default Output Package
+                </span>
+                <div className="grid grid-cols-3 gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg">
+                  {(
+                    [
+                      { id: 'apk', label: 'APK' },
+                      { id: 'aab', label: 'AAB' },
+                      { id: 'both', label: 'Both' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setOutputFormat(opt.id)}
+                      className={`py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                        outputFormat === opt.id
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-amber-300 shadow-xs'
+                          : 'text-zinc-500 dark:text-zinc-400'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="block text-xs font-semibold text-zinc-800 dark:text-zinc-200 mb-1.5">
+                  Build Configuration
+                </span>
+                <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => setBuildMode('debug')}
+                    className={`py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                      buildMode === 'debug'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-amber-300 shadow-xs'
+                        : 'text-zinc-500 dark:text-zinc-400'
+                    }`}
+                  >
+                    Debug
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBuildMode('release')}
+                    className={`py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                      buildMode === 'release'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-amber-300 shadow-xs'
+                        : 'text-zinc-500 dark:text-zinc-400'
+                    }`}
+                  >
+                    Release
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <label className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-400 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={publishToReleases}
+                onChange={(e) => setPublishToReleases(e.target.checked)}
+                className="mt-0.5 accent-amber-500"
+              />
+              <span>Publish APKs & AABs to GitHub Releases for permanent download links.</span>
+            </label>
+
+            {/* Primary Actions */}
+            <div className="pt-5 border-t border-zinc-200 dark:border-zinc-800 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2.5 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-xl transition-colors whitespace-nowrap"
+              >
+                Skip setup for now
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleFinishSetup()}
                 disabled={saving}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-zinc-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap disabled:opacity-60"
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                Save Setup & Continue
+                {setupMode === 'offline' ? 'Continue in Offline Mode' : 'Save Setup & Continue'}
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>

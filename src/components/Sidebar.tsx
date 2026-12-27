@@ -45,10 +45,10 @@ export function Sidebar({
   onOpenSetup,
 }: SidebarProps) {
   const navContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800">
-      <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
+    <div className="flex flex-col h-full bg-white dark:bg-[#111114] border-r border-zinc-200 dark:border-zinc-800">
+      <div className="h-16 px-5 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 bg-black border border-slate-200 dark:border-slate-700">
+          <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 bg-black border border-zinc-200 dark:border-zinc-700">
             <img
               src="/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg"
               alt="HASEEB Studio logo"
@@ -56,7 +56,7 @@ export function Sidebar({
               className="w-full h-full object-cover"
             />
           </div>
-          <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
+          <span className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap shrink-0">
             HASEEB
           </span>
         </div>
@@ -64,7 +64,7 @@ export function Sidebar({
           type="button"
           onClick={onCloseMobile}
           aria-label="Close navigation"
-          className="lg:hidden p-2 -mr-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 rounded-lg"
+          className="lg:hidden p-2 -mr-2 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 rounded-lg"
         >
           <X className="w-5 h-5" />
         </button>
@@ -82,20 +82,20 @@ export function Sidebar({
                 onSelectView(item.id);
                 onCloseMobile();
               }}
-              className={`w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+              className={`w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                 isActive
-                  ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
+                  ? 'bg-amber-500/12 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
+                  : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/70'
               }`}
             >
               <span className="flex items-center gap-2.5 min-w-0">
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-teal-700 dark:text-teal-400' : ''}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-700 dark:text-amber-400' : ''}`} />
                 <span className="truncate">{item.label}</span>
               </span>
               {item.id === 'library' && (
                 <span
                   className={`text-xs font-mono tabular-nums ${
-                    isActive ? 'text-teal-700 dark:text-teal-300' : 'text-slate-400 dark:text-slate-500'
+                    isActive ? 'text-amber-700 dark:text-amber-300' : 'text-zinc-400 dark:text-zinc-500'
                   }`}
                 >
                   {libraryCount}
@@ -106,20 +106,20 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-3 shrink-0">
+      <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3 shrink-0">
         <button
           type="button"
           onClick={() => {
             onOpenSetup();
             onCloseMobile();
           }}
-          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap"
+          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 rounded-lg transition-colors whitespace-nowrap"
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
           Open Setup Wizard
         </button>
-        <div className="text-xs text-slate-500 dark:text-slate-400">
-          <div className="font-medium text-slate-700 dark:text-slate-300">
+        <div className="text-xs text-zinc-500 dark:text-zinc-400">
+          <div className="font-medium text-zinc-700 dark:text-zinc-300">
             {githubConnected ? `GitHub · @${githubLogin}` : 'GitHub not connected'}
           </div>
           <div className="mt-0.5 leading-relaxed">
@@ -143,7 +143,7 @@ export function Sidebar({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-zinc-950/50 backdrop-blur-[1px]"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
