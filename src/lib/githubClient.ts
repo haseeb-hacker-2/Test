@@ -1091,8 +1091,16 @@ export async function uploadZipAndBuild(
       });
       await parseDirectJson(newRefRes, `Creating branch "${buildBranch}" in ${builderRef.owner}/${builderRef.repo}`);
 
-      await new Promise((r) => setTimeout(r, 2200));
-      const run = await directLookupLatestRun(builderRef.owner, builderRef.repo, token, buildBranch);
+      const waitSteps = [2000, 2500, 3000];
+      let run: { runId?: string; runUrl: string; status: 'queued' | 'building' } = {
+        runUrl: `https://github.com/${builderRef.owner}/${builderRef.repo}/actions`,
+        status: 'queued',
+      };
+      for (let i = 0; i < waitSteps.length; i += 1) {
+        await new Promise((r) => setTimeout(r, waitSteps[i]));
+        run = await directLookupLatestRun(builderRef.owner, builderRef.repo, token, buildBranch);
+        if (run.runId) break;
+      }
 
       return {
         ok: true,
@@ -1105,6 +1113,60 @@ export async function uploadZipAndBuild(
       };
     },
   );
+}
+
+export async function findRunForBranch(
+  builderRepo: string,
+  branch: string | undefined,
+  token: string,
+): Promise<{ runId?: string; runUrl?: string; status?: 'queued' | 'building' | 'success' | 'failed' }> {
+  const [owner, repo] = builderRepo.split('/');
+  if (!owner || !repo) return {};
+
+  const mapRun = (r: { id: number; html_url: string; status: string; conclusion?: string | null }) => ({
+    runId: String(r.id),
+    runUrl: r.html_url,
+    status: (
+      r.status === 'in_progress'
+        ? 'building'
+        : r.status === 'completed'
+          ? r.conclusion === 'success'
+            ? 'success'
+            : 'failed'
+          : 'queued'
+    ) as 'queued' | 'building' | 'success' | 'failed',
+  });
+
+  return tryProxyThenDirect(
+    () =>
+      fetch(`/api/github/runs/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, {
+        headers: makeProxyHeaders(token, false),
+      }),
+    async () => {
+      const endpoint = branch
+        ? `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=5&_t=${Date.now()}`
+        : `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs?per_page=10&_t=${Date.now()}`;
+      const res = await directGitHubFetch(endpoint, token, { cache: 'no-store' });
+      if (!res.ok) return {};
+      const json = (await res.json()) as {
+        workflow_runs?: Array<{ id: number; html_url: string; status: string; conclusion?: string | null; head_branch?: string }>;
+      };
+      const runs = json.workflow_runs || [];
+      if (runs.length === 0) return {};
+      const exact = branch ? runs.find((r) => r.head_branch === branch) : runs[0];
+      return { runs: (exact ? [exact] : runs).map((r) => ({ id: r.id, htmlUrl: r.html_url, status: r.status, conclusion: r.conclusion ?? null, headBranch: r.head_branch || '' })) };
+    },
+  ).then((data) => {
+    const list = (data as { runs?: Array<{ id: number; htmlUrl: string; status: string; conclusion: string | null; headBranch: string }> }).runs || [];
+    if (list.length === 0) return {};
+    const picked = (branch ? list.find((r) => r.headBranch === branch) : undefined) || list[0];
+    return mapRun({
+      id: picked.id,
+      html_url: picked.htmlUrl,
+      status: picked.status,
+      conclusion: picked.conclusion,
+    });
+  });
 }
 
 export async function fetchRunDetails(

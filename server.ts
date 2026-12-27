@@ -1270,18 +1270,23 @@ app.post('/api/github/upload-and-build', upload.single('archive'), async (req: R
       throw new Error(`Failed to create build branch (${refRes.status}).`);
     }
 
-    // Brief wait so push trigger starts
-    await new Promise((resolve) => setTimeout(resolve, 1800));
+    // Poll up to 3 times so push trigger registers the workflow run ID immediately
+    const waitSteps = [2000, 2500, 3000];
     let latestRun: { id: number; html_url: string; status: string } | undefined;
-    const runsRes = await githubFetch(
-      `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/actions/runs?branch=${encodeURIComponent(buildBranch)}&per_page=2`,
-      token,
-    );
-    if (runsRes.ok) {
-      const runsData = (await runsRes.json()) as {
-        workflow_runs?: Array<{ id: number; html_url: string; status: string }>;
-      };
-      latestRun = runsData.workflow_runs?.[0];
+    for (let i = 0; i < waitSteps.length; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, waitSteps[i]));
+      const runsRes = await githubFetch(
+        `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/actions/runs?branch=${encodeURIComponent(buildBranch)}&per_page=2&_t=${Date.now()}`,
+        token,
+        { cache: 'no-store' },
+      );
+      if (runsRes.ok) {
+        const runsData = (await runsRes.json()) as {
+          workflow_runs?: Array<{ id: number; html_url: string; status: string }>;
+        };
+        latestRun = runsData.workflow_runs?.[0];
+        if (latestRun) break;
+      }
     }
 
     res.json({

@@ -731,20 +731,162 @@ jobs:
         run: |
           set -euo pipefail
           cd "$WORKDIR"
+          BUILD_DIR="$WORKDIR"
+
           if [ "$STACK" = "cpp-ndk" ]; then
             yes | sdkmanager "ndk;26.3.11579264" "cmake;3.22.1" || true
           fi
+
+          # Auto-heal ZIPs missing root settings.gradle / Gradle wrapper (common when zipping an Android app/ module)
+          if [ ! -f "settings.gradle" ] && [ ! -f "settings.gradle.kts" ]; then
+            if [ -f "app/build.gradle" ] || [ -f "app/build.gradle.kts" ]; then
+              echo "Missing root settings.gradle with app/ module — generating Gradle root config..."
+              cat > "settings.gradle" <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "HaseebApp"
+          include ':app'
+          EOF
+              if [ ! -f "build.gradle" ] && [ ! -f "build.gradle.kts" ]; then
+                USES_KOTLIN="false"
+                if grep -rqE "kotlin|org\\.jetbrains\\.kotlin" app/build.gradle* 2>/dev/null || find app -name "*.kt" 2>/dev/null | grep -q .; then
+                  USES_KOTLIN="true"
+                fi
+                if [ "$USES_KOTLIN" = "true" ]; then
+                  cat > "build.gradle" <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+              id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
+          }
+          EOF
+                else
+                  cat > "build.gradle" <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+                fi
+              fi
+              [ -f "gradle.properties" ] || printf "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\\nandroid.useAndroidX=true\\nandroid.enableJetifier=true\\n" > "gradle.properties"
+            elif ( [ -f "build.gradle" ] || [ -f "build.gradle.kts" ] ) && grep -qE "com\\.android\\.application|com\\.android\\.library" build.gradle* 2>/dev/null; then
+              if [ -d "src/main" ]; then
+                echo "Detected standalone Android module ZIP (no settings.gradle) — wrapping into root Gradle project..."
+                BUILD_DIR="$RUNNER_TEMP/haseeb_gradle_root"
+                rm -rf "$BUILD_DIR" && mkdir -p "$BUILD_DIR/app"
+                shopt -s dotglob
+                cp -a "$WORKDIR"/* "$BUILD_DIR/app/" 2>/dev/null || true
+                shopt -u dotglob
+                cd "$BUILD_DIR"
+                cat > "settings.gradle" <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "HaseebApp"
+          include ':app'
+          EOF
+                USES_KOTLIN="false"
+                if grep -rqE "kotlin|org\\.jetbrains\\.kotlin" app/build.gradle* 2>/dev/null || find app -name "*.kt" 2>/dev/null | grep -q .; then
+                  USES_KOTLIN="true"
+                fi
+                if [ "$USES_KOTLIN" = "true" ]; then
+                  cat > "build.gradle" <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+              id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
+          }
+          EOF
+                else
+                  cat > "build.gradle" <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+                fi
+                printf "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\\nandroid.useAndroidX=true\\nandroid.enableJetifier=true\\n" > "gradle.properties"
+              else
+                echo "Missing settings.gradle with pluginManagement — generating settings.gradle..."
+                cat > "settings.gradle" <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "HaseebApp"
+          EOF
+                [ -f "gradle.properties" ] || printf "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\\nandroid.useAndroidX=true\\nandroid.enableJetifier=true\\n" > "gradle.properties"
+                # Ensure com.android.application has a version if declared inside standalone root build.gradle
+                if [ -f "build.gradle" ]; then
+                  sed -i -E "s/id[[:space:]]+['\\"]com\\.android\\.application['\\"][[:space:]]*$/id 'com.android.application' version '8.7.3'/" build.gradle || true
+                  sed -i -E "s/id[[:space:]]+['\\"]org\\.jetbrains\\.kotlin\\.android['\\"][[:space:]]*$/id 'org.jetbrains.kotlin.android' version '2.0.21'/" build.gradle || true
+                elif [ -f "build.gradle.kts" ]; then
+                  sed -i -E 's/id\\("com\\.android\\.application"\\)[[:space:]]*$/id("com.android.application") version "8.7.3"/' build.gradle.kts || true
+                  sed -i -E 's/id\\("org\\.jetbrains\\.kotlin\\.android"\\)[[:space:]]*$/id("org.jetbrains.kotlin.android") version "2.0.21"/' build.gradle.kts || true
+                fi
+              fi
+            fi
+          fi
+
+          if [ -n "\${ANDROID_HOME:-}" ] && [ ! -f "$BUILD_DIR/local.properties" ]; then
+            echo "sdk.dir=$ANDROID_HOME" > "$BUILD_DIR/local.properties"
+          fi
+
           if [ ! -f "./gradlew" ]; then
             echo "Generating missing Gradle wrapper..."
-            gradle wrapper --gradle-version 8.7 || true
+            gradle wrapper --gradle-version 8.11.1 || true
           fi
-          chmod +x ./gradlew
+
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            GRADLE_CMD="./gradlew"
+          else
+            echo "Gradle wrapper not generated — falling back to system gradle..."
+            GRADLE_CMD="gradle"
+          fi
+
           TASK_MODE="$(echo "$MODE" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"
           if [ "$FORMAT" = "apk" ] || [ "$FORMAT" = "both" ]; then
-            ./gradlew "assemble\${TASK_MODE}" --no-daemon --stacktrace || ./gradlew assembleDebug --no-daemon
+            "$GRADLE_CMD" "assemble\${TASK_MODE}" --no-daemon --stacktrace || "$GRADLE_CMD" assembleDebug --no-daemon
           fi
           if [ "$FORMAT" = "aab" ] || [ "$FORMAT" = "both" ]; then
-            ./gradlew "bundle\${TASK_MODE}" --no-daemon --stacktrace || ./gradlew bundleRelease --no-daemon || true
+            "$GRADLE_CMD" "bundle\${TASK_MODE}" --no-daemon --stacktrace || "$GRADLE_CMD" bundleRelease --no-daemon || true
+          fi
+
+          # Copy outputs back into WORKDIR if we built inside a wrapped temp root
+          if [ "$BUILD_DIR" != "$WORKDIR" ]; then
+            mkdir -p "$WORKDIR/haseeb_wrapped_outputs"
+            find "$BUILD_DIR" -type f \\( -name "*.apk" -o -name "*.aab" \\) ! -path "*/intermediates/*" -exec cp {} "$WORKDIR/haseeb_wrapped_outputs/" \\;
           fi
 
       # ---------- 4. PYTHON (KIVY / BUILDOZER) ----------

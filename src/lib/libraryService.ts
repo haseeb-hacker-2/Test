@@ -232,6 +232,7 @@ export async function updateBuildStatus(
   id: string,
   patch: {
     status: BuildStatus;
+    workflowRunId?: string;
     downloadUrl?: string;
     releaseUrl?: string;
     workflowRunUrl?: string;
@@ -255,6 +256,7 @@ export async function updateBuildStatus(
     status: patch.status,
     updatedAt: serverTimestamp(),
   };
+  if (patch.workflowRunId !== undefined) updatePayload.workflowRunId = clampString(patch.workflowRunId, 40);
   if (patch.downloadUrl !== undefined) updatePayload.downloadUrl = safeHttpsUrl(patch.downloadUrl);
   if (patch.releaseUrl !== undefined) updatePayload.releaseUrl = safeHttpsUrl(patch.releaseUrl);
   if (patch.workflowRunUrl !== undefined) updatePayload.workflowRunUrl = safeHttpsUrl(patch.workflowRunUrl);

@@ -13,7 +13,7 @@ import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { WorkflowView } from './components/WorkflowView';
 import { auth, signInWithGoogle, signOutUser, testConnection } from './lib/firebase';
-import { fetchRunDetails, isNativeAppContext } from './lib/githubClient';
+import { fetchRunDetails, findRunForBranch, isNativeAppContext } from './lib/githubClient';
 import {
   createBuildRecord,
   deleteBuildRecord,
@@ -172,6 +172,7 @@ function ForgeWorkspace() {
       buildId: string,
       patch: {
         status: ApkBuildRecord['status'];
+        workflowRunId?: string;
         downloadUrl?: string;
         releaseUrl?: string;
         workflowRunUrl?: string;
@@ -200,7 +201,7 @@ function ForgeWorkspace() {
 
   const handleRefreshActiveRuns = useCallback(async () => {
     const activeRuns = builds.filter(
-      (b) => (b.status === 'queued' || b.status === 'building') && b.builderRepo && b.workflowRunId,
+      (b) => (b.status === 'queued' || b.status === 'building') && b.builderRepo && b.builderRepo.includes('/'),
     );
     if (activeRuns.length === 0) return;
 
@@ -210,7 +211,13 @@ function ForgeWorkspace() {
       await Promise.all(
         activeRuns.map(async (b) => {
           try {
-            const details = await fetchRunDetails(b.builderRepo!, b.workflowRunId!, githubToken);
+            let runId = b.workflowRunId;
+            if (!runId) {
+              const found = await findRunForBranch(b.builderRepo!, b.branch, githubToken);
+              runId = found.runId;
+              if (!runId) return;
+            }
+            const details = await fetchRunDetails(b.builderRepo!, runId, githubToken);
             let downloadUrl = b.downloadUrl;
             let releaseUrl = b.releaseUrl;
             let artifactSizeBytes = b.artifactSizeBytes;
@@ -235,6 +242,7 @@ function ForgeWorkspace() {
 
             await handleSyncUpdate(b.id, {
               status: details.mappedStatus,
+              workflowRunId: runId,
               workflowRunUrl: details.htmlUrl,
               downloadUrl,
               releaseUrl,

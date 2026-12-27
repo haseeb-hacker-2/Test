@@ -11,7 +11,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { fetchJobLogs, fetchRunDetails, formatBytes, isSafeHttpsLink } from '../lib/githubClient';
+import { fetchJobLogs, fetchRunDetails, findRunForBranch, formatBytes, isSafeHttpsLink } from '../lib/githubClient';
 import type { ApkBuildRecord, GitHubRunDetails } from '../types/apk';
 
 interface BuildDetailDrawerProps {
@@ -22,6 +22,7 @@ interface BuildDetailDrawerProps {
     buildId: string,
     patch: {
       status: ApkBuildRecord['status'];
+      workflowRunId?: string;
       downloadUrl?: string;
       releaseUrl?: string;
       workflowRunUrl?: string;
@@ -55,14 +56,26 @@ export function BuildDetailDrawer({
 
   if (!build) return null;
 
-  const canSync = Boolean(build.builderRepo && build.workflowRunId && build.builderRepo.includes('/'));
+  const canSync = Boolean(build.builderRepo && build.builderRepo.includes('/') && build.status !== 'draft');
 
   const handleSync = async () => {
-    if (!build.builderRepo || !build.workflowRunId) return;
+    if (!build.builderRepo) return;
     setSyncing(true);
     setErrorMsg('');
     try {
-      const details = await fetchRunDetails(build.builderRepo, build.workflowRunId, githubToken);
+      let resolvedRunId = build.workflowRunId;
+      if (!resolvedRunId) {
+        const found = await findRunForBranch(build.builderRepo, build.branch, githubToken);
+        resolvedRunId = found.runId;
+        if (!resolvedRunId) {
+          setErrorMsg(
+            `No GitHub Actions run found yet for branch "${build.branch}" in ${build.builderRepo}. Wait a few seconds and tap Sync GitHub Run again.`,
+          );
+          return;
+        }
+      }
+
+      const details = await fetchRunDetails(build.builderRepo, resolvedRunId, githubToken);
       setRunDetails(details);
 
       // Look for permanent APK/AAB release asset first, otherwise artifact URL
@@ -93,6 +106,7 @@ export function BuildDetailDrawer({
 
       await onSyncUpdate(build.id, {
         status: details.mappedStatus,
+        workflowRunId: resolvedRunId,
         workflowRunUrl: details.htmlUrl,
         downloadUrl,
         releaseUrl,
