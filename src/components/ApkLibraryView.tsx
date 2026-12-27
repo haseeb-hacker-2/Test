@@ -226,13 +226,15 @@ export function ApkLibraryView({
         </div>
       ) : filtered.length === 0 ? (
         <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
-          <div className="h-40 w-full overflow-hidden bg-zinc-100 dark:bg-zinc-900 relative">
-            <img
-              src="/src/assets/images/builder_studio_banner_1798337373878.jpg"
-              alt="HASEEB build library backdrop"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover opacity-90 dark:opacity-55"
-            />
+          <div className="py-10 px-6 w-full bg-black border-b border-zinc-800 flex items-center justify-center">
+            <div className="w-24 h-24 rounded-2xl overflow-hidden border border-amber-500/40 bg-black">
+              <img
+                src="/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg"
+                alt="HASEEB Studio logo"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            </div>
           </div>
           <div className="p-8 text-center">
             <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">

@@ -707,10 +707,10 @@ export function NewBuildView({
                     onClick={() => setSelectedStack(stack.id)}
                     className={`text-left p-3 rounded-lg border transition-colors ${
                       isSelected
-                        ? 'border-amber-500 bg-amber-500/10 dark:bg-amber-500/12 dark:border-amber-400/70'
+                        ? 'border-amber-400 bg-gold-soft'
                         : isAutoMatched
-                          ? 'border-amber-400/60 bg-amber-500/5 dark:bg-amber-500/8 dark:border-amber-500/40'
-                          : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
+                          ? 'border-gold-soft bg-gold-soft'
+                          : 'border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">

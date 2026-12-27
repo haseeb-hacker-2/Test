@@ -1,17 +1,105 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Standard HEX palette overrides so every Android System WebView (including older Chrome/WebView
+ * engines without oklch() or color-mix() support) renders crisp, high-contrast colors cleanly.
+ */
 @theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-black: #000000;
+  --color-white: #ffffff;
+
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #f4f4f5;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #d4d4d8;
+  --color-zinc-400: #a1a1aa;
+  --color-zinc-500: #71717a;
+  --color-zinc-600: #52525b;
+  --color-zinc-700: #3f3f46;
+  --color-zinc-800: #27272a;
+  --color-zinc-900: #18181b;
+  --color-zinc-950: #09090b;
+
+  --color-amber-50: #fffbeb;
+  --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-amber-700: #b45309;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
+  --color-amber-950: #451a03;
+
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-800: #065f46;
+  --color-emerald-900: #064e3b;
+  --color-emerald-950: #022c22;
+
+  --color-red-50: #fef2f2;
+  --color-red-200: #fecaca;
+  --color-red-300: #fca5a5;
+  --color-red-400: #f87171;
+  --color-red-500: #ef4444;
+  --color-red-600: #dc2626;
+  --color-red-700: #b91c1c;
+  --color-red-800: #991b1b;
+  --color-red-900: #7f1d1d;
+  --color-red-950: #450a0a;
 }
 
 @layer base {
   html,
   body {
     font-family: var(--font-sans);
+    background-color: #fafafa;
+    color: #18181b;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #09090b;
+    color: #f4f4f5;
+    color-scheme: dark;
+  }
+
+  input,
+  select,
+  textarea {
+    color: inherit;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #71717a;
+    opacity: 1;
+  }
+
+  html.dark input::placeholder,
+  html.dark textarea::placeholder {
+    color: #a1a1aa;
+    opacity: 1;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
   }
 
   code,
@@ -19,6 +107,19 @@
   .font-mono {
     font-family: var(--font-mono);
   }
+}
+
+/* Explicit high-contrast fallback utilities for WebViews that struggle with opacity color-mix */
+.bg-gold-soft {
+  background-color: rgba(245, 158, 11, 0.14);
+}
+
+html.dark .bg-gold-soft {
+  background-color: rgba(245, 158, 11, 0.18);
+}
+
+.border-gold-soft {
+  border-color: rgba(245, 158, 11, 0.45);
 }
 
 .tabular-nums {
@@ -36,12 +137,12 @@
 }
 
 .forge-scroll::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.35);
+  background: rgba(161, 161, 170, 0.35);
   border-radius: 9999px;
 }
 
 .forge-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.55);
+  background: rgba(161, 161, 170, 0.6);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -60,7 +60,7 @@ export function DevelopersPage({ mode, onContinue }: DevelopersPageProps) {
             <button
               type="button"
               onClick={onContinue}
-              className="inline-flex items-center justify-center gap-2 px-7 py-3 text-sm font-semibold text-zinc-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 px-7 py-3 text-sm font-bold text-black bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap shadow-sm"
             >
               Open HASEEB Studio
               <ArrowRight className="w-4 h-4" />
@@ -76,17 +76,27 @@ export function DevelopersPage({ mode, onContinue }: DevelopersPageProps) {
   }
 
   return (
-    <div className="min-h-screen w-full bg-zinc-50 dark:bg-[#09090B] flex flex-col">
-      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800/80 bg-white/95 dark:bg-[#0F0F12]/95 backdrop-blur shrink-0">
-        <span className="text-base font-bold tracking-wider text-zinc-900 dark:text-white whitespace-nowrap">
-          HASEEB
-        </span>
+    <div className="min-h-screen w-full bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 flex flex-col">
+      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0F0F12] shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-black border border-amber-500/40">
+            <img
+              src="/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg"
+              alt="HASEEB logo"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <span className="text-base font-bold tracking-wider text-zinc-900 dark:text-white whitespace-nowrap">
+            HASEEB
+          </span>
+        </div>
         <button
           type="button"
           onClick={onContinue}
           aria-label="Close developers page and open app"
           title="Open app"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
         >
           <X className="w-5 h-5" />
         </button>

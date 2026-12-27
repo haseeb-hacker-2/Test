@@ -198,7 +198,7 @@ export function SetupGateView({
   return (
     <div className="min-h-screen w-full bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 flex flex-col">
       {/* Clean top bar with prominent Close (X) button */}
-      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800/80 bg-white/95 dark:bg-[#0F0F12]/95 backdrop-blur shrink-0">
+      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0F0F12] shrink-0">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-black border border-amber-500/40">
             <img
@@ -218,7 +218,7 @@ export function SetupGateView({
           onClick={onClose}
           aria-label="Close setup and continue"
           title="Close setup"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
         >
           <X className="w-5 h-5" />
         </button>
@@ -255,17 +255,17 @@ export function SetupGateView({
 
           <div className="p-6 sm:p-8 space-y-6">
             {/* Mode Switcher */}
-            <div className="grid grid-cols-2 gap-1.5 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-xl">
               <button
                 type="button"
                 onClick={() => {
                   setSetupMode('github');
                   setErrorDetail(null);
                 }}
-                className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
                   setupMode === 'github'
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-amber-300 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    ? 'bg-white dark:bg-zinc-800 border-amber-500 text-zinc-950 dark:text-amber-300 shadow-xs'
+                    : 'border-transparent text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-900'
                 }`}
               >
                 <KeyRound className="w-3.5 h-3.5" />
@@ -277,10 +277,10 @@ export function SetupGateView({
                   setSetupMode('offline');
                   setErrorDetail(null);
                 }}
-                className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
                   setupMode === 'offline'
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-amber-300 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    ? 'bg-white dark:bg-zinc-800 border-amber-500 text-zinc-950 dark:text-amber-300 shadow-xs'
+                    : 'border-transparent text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-900'
                 }`}
               >
                 <FolderArchive className="w-3.5 h-3.5" />
@@ -363,13 +363,13 @@ export function SetupGateView({
                           onChange={(e) => setTokenInput(e.target.value)}
                           placeholder="ghp_... or github_pat_..."
                           autoComplete="off"
-                          className="w-full h-11 pl-3.5 pr-10 text-sm font-mono bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          className="w-full h-11 pl-3.5 pr-10 text-sm font-mono bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white border border-zinc-300 dark:border-zinc-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
                         />
                         <button
                           type="button"
                           onClick={() => setShowToken((v) => !v)}
                           aria-label={showToken ? 'Hide token' : 'Show token'}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white"
                         >
                           {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -378,7 +378,7 @@ export function SetupGateView({
                         type="button"
                         onClick={() => void handleVerifyToken()}
                         disabled={verifying}
-                        className="inline-flex items-center justify-center gap-2 px-5 h-11 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                        className="inline-flex items-center justify-center gap-2 px-5 h-11 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-700 dark:hover:bg-zinc-600 border border-zinc-800 dark:border-zinc-500 rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
                       >
                         {verifying ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                         Test Token
@@ -554,7 +554,7 @@ export function SetupGateView({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-xl transition-colors whitespace-nowrap"
+                className="px-4 py-2.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-600 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl transition-colors whitespace-nowrap"
               >
                 Skip setup for now
               </button>
@@ -562,7 +562,7 @@ export function SetupGateView({
                 type="button"
                 onClick={() => void handleFinishSetup()}
                 disabled={saving}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-zinc-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold text-black bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap disabled:opacity-60 shadow-sm"
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                 {setupMode === 'offline' ? 'Continue in Offline Mode' : 'Save Setup & Continue'}

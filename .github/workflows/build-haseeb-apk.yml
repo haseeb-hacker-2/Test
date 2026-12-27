@@ -142,10 +142,11 @@ jobs:
             sed -i -E 's/minSdkVersion = [0-9]+/minSdkVersion = 24/' "$VARS_GRADLE"
           fi
 
-          # Generate custom HASEEB launcher icons across all Android densities
+          # Generate custom HASEEB launcher icons, adaptive icons, AND replace ALL Capacitor splash screens
           if [ -f "$ICON_PATH" ]; then
             python3 -m pip install --quiet --break-system-packages Pillow || pip3 install --quiet Pillow || true
-            python3 - <<'PYEOF' || echo "Warning: icon resize skipped, using default Capacitor icon."
+            python3 - <<'PYEOF' || echo "Warning: icon resize skipped."
+          import glob
           import os
           from PIL import Image, ImageDraw
 
@@ -157,6 +158,9 @@ jobs:
           top = (h - side) // 2
           square = img.crop((left, top, left + side, top + side))
 
+          res_root = "android/app/src/main/res"
+
+          # 1. Legacy & rounded launcher icons
           densities = {
               "mipmap-mdpi": 48,
               "mipmap-hdpi": 72,
@@ -164,6 +168,22 @@ jobs:
               "mipmap-xxhdpi": 144,
               "mipmap-xxxhdpi": 192,
           }
+          for folder, size in densities.items():
+              out_dir = os.path.join(res_root, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              resized = square.resize((size, size), Image.Resampling.LANCZOS)
+              bg = Image.new("RGBA", (size, size), (0, 0, 0, 255))
+              bg.paste(resized, (0, 0), resized)
+              bg.convert("RGB").save(os.path.join(out_dir, "ic_launcher.png"))
+
+              mask = Image.new("L", (size, size), 0)
+              draw = ImageDraw.Draw(mask)
+              draw.ellipse((0, 0, size - 1, size - 1), fill=255)
+              rounded = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              rounded.paste(bg, (0, 0), mask=mask)
+              rounded.save(os.path.join(out_dir, "ic_launcher_round.png"))
+
+          # 2. Adaptive foreground icons with safe-zone padding (68% centered on pure black)
           fg_densities = {
               "mipmap-mdpi": 108,
               "mipmap-hdpi": 162,
@@ -171,31 +191,75 @@ jobs:
               "mipmap-xxhdpi": 324,
               "mipmap-xxxhdpi": 432,
           }
-
-          for folder, size in densities.items():
-              out_dir = os.path.join("android/app/src/main/res", folder)
-              os.makedirs(out_dir, exist_ok=True)
-              resized = square.resize((size, size), Image.Resampling.LANCZOS)
-              resized.save(os.path.join(out_dir, "ic_launcher.png"))
-
-              mask = Image.new("L", (size, size), 0)
-              draw = ImageDraw.Draw(mask)
-              draw.ellipse((0, 0, size - 1, size - 1), fill=255)
-              rounded = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-              rounded.paste(resized, (0, 0), mask=mask)
-              rounded.save(os.path.join(out_dir, "ic_launcher_round.png"))
-
           for folder, size in fg_densities.items():
-              out_dir = os.path.join("android/app/src/main/res", folder)
+              out_dir = os.path.join(res_root, folder)
               os.makedirs(out_dir, exist_ok=True)
-              resized_fg = square.resize((size, size), Image.Resampling.LANCZOS)
-              resized_fg.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+              canvas = Image.new("RGBA", (size, size), (0, 0, 0, 255))
+              inner = int(size * 0.68)
+              fg_logo = square.resize((inner, inner), Image.Resampling.LANCZOS)
+              offset = (size - inner) // 2
+              canvas.paste(fg_logo, (offset, offset), fg_logo)
+              canvas.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
 
-          bg_xml = "android/app/src/main/res/values/ic_launcher_background.xml"
+          # 3. Pure black adaptive icon background + explicit v26 XMLs
+          bg_xml = os.path.join(res_root, "values", "ic_launcher_background.xml")
           os.makedirs(os.path.dirname(bg_xml), exist_ok=True)
           with open(bg_xml, "w", encoding="utf-8") as f:
               f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#000000</color>\n</resources>\n')
-          print("Generated HASEEB launcher icons across all Android densities.")
+
+          anydpi_dir = os.path.join(res_root, "mipmap-anydpi-v26")
+          os.makedirs(anydpi_dir, exist_ok=True)
+          adaptive_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          '''
+          for fname in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              with open(os.path.join(anydpi_dir, fname), "w", encoding="utf-8") as f:
+                  f.write(adaptive_xml)
+
+          # 4. Replace EVERY default Capacitor splash.png (removes the blue Capacitor icon on app open!)
+          splash_files = glob.glob(os.path.join(res_root, "drawable*", "splash.png"))
+          for sp_path in splash_files:
+              try:
+                  with Image.open(sp_path) as existing:
+                      sw, sh = existing.size
+              except Exception:
+                  sw, sh = (1080, 1920)
+              splash_canvas = Image.new("RGB", (sw, sh), (0, 0, 0))
+              logo_size = max(120, int(min(sw, sh) * 0.42))
+              sp_logo = square.resize((logo_size, logo_size), Image.Resampling.LANCZOS)
+              splash_canvas.paste(sp_logo, ((sw - logo_size) // 2, (sh - logo_size) // 2), sp_logo)
+              splash_canvas.save(sp_path)
+          print(f"Replaced {len(splash_files)} Capacitor splash screen files with HASEEB logo.")
+
+          # 5. Also add Android 12+ (API 31+) pure-black SplashScreen theme with HASEEB icon
+          v31_dir = os.path.join(res_root, "values-v31")
+          os.makedirs(v31_dir, exist_ok=True)
+          with open(os.path.join(v31_dir, "styles.xml"), "w", encoding="utf-8") as f:
+              f.write('''<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme.NoActionBarLaunch" parent="Theme.AppCompat.DayNight.NoActionBar">
+                  <item name="android:windowSplashScreenBackground">#000000</item>
+                  <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+                  <item name="android:background">@drawable/splash</item>
+              </style>
+          </resources>
+          ''')
+
+          # Ensure base values/colors.xml sets dark obsidian status bar / background
+          colors_xml = os.path.join(res_root, "values", "colors.xml")
+          if not os.path.exists(colors_xml):
+              with open(colors_xml, "w", encoding="utf-8") as f:
+                  f.write('''<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="colorPrimary">#000000</color>
+              <color name="colorPrimaryDark">#000000</color>
+              <color name="colorAccent">#FBBF24</color>
+          </resources>
+          ''')
+          print("Generated HASEEB launcher icons, adaptive icons, and black splash screen.")
           PYEOF
           else
             echo "Warning: $ICON_PATH not found."

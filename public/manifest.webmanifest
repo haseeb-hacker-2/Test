@@ -1,0 +1,17 @@
+{
+  "name": "HASEEB",
+  "short_name": "HASEEB",
+  "description": "HASEEB (com.haseeb.studio) — Universal Android APK & Play Store AAB Build Studio",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
