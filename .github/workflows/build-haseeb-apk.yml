@@ -1,0 +1,310 @@
+name: "HASEEB APK & AAB Build (com.haseeb.studio)"
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      build_mode:
+        description: "debug (fast test APK) | release (Play Store APK + AAB) | both"
+        required: false
+        default: "both"
+        type: choice
+        options:
+          - debug
+          - release
+          - both
+      version_name:
+        description: "App versionName"
+        required: false
+        default: "1.0.0"
+      version_code:
+        description: "App versionCode (increment for every Play Store upload)"
+        required: false
+        default: "1"
+      publish_release:
+        description: "Publish permanent APK/AAB to GitHub Releases"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: haseeb-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_NAME: "HASEEB"
+  PACKAGE_ID: "com.haseeb.studio"
+  ICON_PATH: "public/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg"
+  JAVA_VERSION: "17"
+  ORG_GRADLE_OPTS: "-Xmx4096m -Dfile.encoding=UTF-8 -Dorg.gradle.daemon=false"
+  GRADLE_OPTS: "-Dorg.gradle.parallel=true -Dorg.gradle.caching=true"
+
+jobs:
+  build-haseeb-android:
+    name: Build HASEEB (com.haseeb.studio)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Android SDK 35
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Install dependencies
+        run: |
+          if [ -f "package-lock.json" ]; then
+            npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+          else
+            npm install --legacy-peer-deps
+          fi
+
+      - name: Build HASEEB web bundle
+        run: npx vite build
+
+      - name: Install Capacitor Android & generate com.haseeb.studio project
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Configure app name, com.haseeb.studio, SDK 35, and custom HASEEB icon
+        shell: bash
+        env:
+          VER_NAME: ${{ inputs.version_name || '1.0.0' }}
+          VER_CODE: ${{ inputs.version_code || '1' }}
+        run: |
+          set -euo pipefail
+
+          # Ensure AndroidManifest has INTERNET permission and HASEEB label
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ] && ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <application|' "$MANIFEST"
+          fi
+
+          # Ensure strings.xml carries HASEEB and com.haseeb.studio
+          STRINGS="android/app/src/main/res/values/strings.xml"
+          cat > "$STRINGS" <<EOF
+          <?xml version='1.0' encoding='utf-8'?>
+          <resources>
+              <string name="app_name">HASEEB</string>
+              <string name="title_activity_main">HASEEB</string>
+              <string name="package_name">com.haseeb.studio</string>
+              <string name="custom_url_scheme">com.haseeb.studio</string>
+          </resources>
+          EOF
+
+          # Patch versionCode and versionName + targetSdk 35 inside android/app/build.gradle
+          APP_GRADLE="android/app/build.gradle"
+          if [ -f "$APP_GRADLE" ]; then
+            sed -i -E "s/applicationId \"[^\"]+\"/applicationId \"com.haseeb.studio\"/" "$APP_GRADLE"
+            sed -i -E "s/versionCode [0-9]+/versionCode ${VER_CODE}/" "$APP_GRADLE"
+            sed -i -E "s/versionName \"[^\"]+\"/versionName \"${VER_NAME}\"/" "$APP_GRADLE"
+          fi
+
+          VARS_GRADLE="android/variables.gradle"
+          if [ -f "$VARS_GRADLE" ]; then
+            sed -i -E "s/compileSdkVersion = [0-9]+/compileSdkVersion = 35/" "$VARS_GRADLE"
+            sed -i -E "s/targetSdkVersion = [0-9]+/targetSdkVersion = 35/" "$VARS_GRADLE"
+            sed -i -E "s/minSdkVersion = [0-9]+/minSdkVersion = 24/" "$VARS_GRADLE"
+          fi
+
+          # Verify custom HASEEB launcher icon generation across all Android densities
+          if [ -f "$ICON_PATH" ]; then
+            python3 -m pip install --quiet Pillow
+            python3 - <<'PYEOF'
+          import os
+          from PIL import Image, ImageDraw
+
+          src_path = os.environ["ICON_PATH"]
+          img = Image.open(src_path).convert("RGBA")
+          w, h = img.size
+          side = min(w, h)
+          left = (w - side) // 2
+          top = (h - side) // 2
+          square = img.crop((left, top, left + side, top + side))
+
+          densities = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          fg_densities = {
+              "mipmap-mdpi": 108,
+              "mipmap-hdpi": 162,
+              "mipmap-xhdpi": 216,
+              "mipmap-xxhdpi": 324,
+              "mipmap-xxxhdpi": 432,
+          }
+
+          for folder, size in densities.items():
+              out_dir = os.path.join("android/app/src/main/res", folder)
+              os.makedirs(out_dir, exist_ok=True)
+              resized = square.resize((size, size), Image.Resampling.LANCZOS)
+              resized.save(os.path.join(out_dir, "ic_launcher.png"))
+
+              # Circular mask for ic_launcher_round
+              mask = Image.new("L", (size, size), 0)
+              draw = ImageDraw.Draw(mask)
+              draw.ellipse((0, 0, size - 1, size - 1), fill=255)
+              rounded = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              rounded.paste(resized, (0, 0), mask=mask)
+              rounded.save(os.path.join(out_dir, "ic_launcher_round.png"))
+
+          for folder, size in fg_densities.items():
+              out_dir = os.path.join("android/app/src/main/res", folder)
+              os.makedirs(out_dir, exist_ok=True)
+              resized_fg = square.resize((size, size), Image.Resampling.LANCZOS)
+              resized_fg.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+
+          # Solid black adaptive icon background to match the HASEEB gold logo
+          bg_xml = "android/app/src/main/res/values/ic_launcher_background.xml"
+          with open(bg_xml, "w", encoding="utf-8") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#000000</color>\n</resources>\n')
+          print("Generated HASEEB launcher icons across all Android densities.")
+          PYEOF
+          fi
+
+      - name: Configure optional Play Store Release Keystore
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/haseeb-upload.jks"
+            cat > android/app/signing-env.gradle <<EOF
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("${RUNNER_TEMP}/haseeb-upload.jks")
+                      storePassword "${KEYSTORE_PASSWORD}"
+                      keyAlias "${KEY_ALIAS}"
+                      keyPassword "${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+          }
+          EOF
+            echo "apply from: 'signing-env.gradle'" >> android/app/build.gradle
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release keystore configured from GitHub Secrets."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "No keystore secrets detected — unsigned release AAB/APK fallback + signed debug APK will be generated."
+          fi
+
+      - name: Compile HASEEB APK & Play Store AAB
+        shell: bash
+        env:
+          MODE: ${{ inputs.build_mode || 'both' }}
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x ./gradlew
+
+          if [ "$MODE" = "debug" ] || [ "$MODE" = "both" ]; then
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          fi
+
+          if [ "$MODE" = "release" ] || [ "$MODE" = "both" ]; then
+            ./gradlew assembleRelease --no-daemon --stacktrace || true
+            ./gradlew bundleRelease --no-daemon --stacktrace || true
+          fi
+
+      - name: Collect outputs
+        id: collect
+        shell: bash
+        env:
+          VER_NAME: ${{ inputs.version_name || '1.0.0' }}
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/haseeb_outputs"
+          rm -rf "$OUT" && mkdir -p "$OUT"
+
+          if [ -f "android/app/build/outputs/apk/debug/app-debug.apk" ]; then
+            cp "android/app/build/outputs/apk/debug/app-debug.apk" "$OUT/HASEEB-v${VER_NAME}-debug.apk"
+          fi
+          if [ -f "android/app/build/outputs/apk/release/app-release.apk" ]; then
+            cp "android/app/build/outputs/apk/release/app-release.apk" "$OUT/HASEEB-v${VER_NAME}-release.apk"
+          elif [ -f "android/app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
+            cp "android/app/build/outputs/apk/release/app-release-unsigned.apk" "$OUT/HASEEB-v${VER_NAME}-release-unsigned.apk"
+          fi
+          if [ -f "android/app/build/outputs/bundle/release/app-release.aab" ]; then
+            cp "android/app/build/outputs/bundle/release/app-release.aab" "$OUT/HASEEB-v${VER_NAME}-playstore.aab"
+          fi
+
+          echo "Generated HASEEB packages:"
+          ls -lh "$OUT"
+          COUNT=$(ls -1 "$OUT" 2>/dev/null | wc -l)
+          if [ "$COUNT" -eq 0 ]; then
+            echo "::error::No APK or AAB file was produced."
+            exit 1
+          fi
+          echo "output_dir=$OUT" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK & AAB Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HASEEB-com.haseeb.studio-v${{ inputs.version_name || '1.0.0' }}
+          path: ${{ steps.collect.outputs.output_dir }}/*
+          retention-days: 90
+
+      - name: Publish GitHub Release for direct APK download
+        if: inputs.publish_release == true || inputs.publish_release == 'true' || github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "haseeb-v${{ inputs.version_name || '1.0.0' }}-b${{ github.run_number }}"
+          name: "HASEEB v${{ inputs.version_name || '1.0.0' }} (Build #${{ github.run_number }})"
+          body: |
+            **HASEEB** Android Release Build
+            - Package ID: `com.haseeb.studio`
+            - Version: `${{ inputs.version_name || '1.0.0' }}` (Code `${{ inputs.version_code || '1' }}`)
+            - Developed by: **HASEEB**
+            - Published by: **NOTHING IMPOSSIBLE**
+            - Signed Release Keystore: `${{ steps.signing.outputs.signed }}`
+          files: ${{ steps.collect.outputs.output_dir }}/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

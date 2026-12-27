@@ -1,0 +1,229 @@
+{
+  "entities": {
+    "ApkBuild": {
+      "title": "ApkBuild",
+      "description": "A saved APK or AAB build record stored in the user's APK Library.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who owns this build record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "appName": {
+          "type": "string",
+          "description": "Human-readable name of the Android application.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "packageId": {
+          "type": "string",
+          "description": "Android applicationId / package name.",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+        },
+        "versionName": {
+          "type": "string",
+          "description": "Semantic version name displayed on Play Store.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "versionCode": {
+          "type": "integer",
+          "description": "Monotonically increasing integer version code."
+        },
+        "sourceType": {
+          "type": "string",
+          "description": "Whether the build came from a pasted repo link or local storage upload.",
+          "enum": ["link", "upload"]
+        },
+        "sourceRef": {
+          "type": "string",
+          "description": "GitHub repo URL or uploaded archive/folder name.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "branch": {
+          "type": "string",
+          "description": "Git branch used for the build.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "stackId": {
+          "type": "string",
+          "description": "Detected or selected framework/language identifier.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "stackLabel": {
+          "type": "string",
+          "description": "Display label for the coding language and framework.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "language": {
+          "type": "string",
+          "description": "Primary programming language.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "outputFormat": {
+          "type": "string",
+          "description": "Target Android artifact format.",
+          "enum": ["apk", "aab", "both"]
+        },
+        "buildMode": {
+          "type": "string",
+          "description": "Debug or Play Store release build configuration.",
+          "enum": ["debug", "release"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Current workflow build status.",
+          "enum": ["draft", "queued", "building", "success", "failed"]
+        },
+        "builderRepo": {
+          "type": "string",
+          "description": "GitHub owner/repo where the Actions workflow executed.",
+          "maxLength": 200
+        },
+        "workflowRunId": {
+          "type": "string",
+          "description": "GitHub Actions workflow run ID.",
+          "maxLength": 40
+        },
+        "workflowRunUrl": {
+          "type": "string",
+          "description": "Direct link to the GitHub Actions run.",
+          "maxLength": 500
+        },
+        "downloadUrl": {
+          "type": "string",
+          "description": "Direct APK/AAB download URL from GitHub Release or Artifact.",
+          "maxLength": 600
+        },
+        "releaseUrl": {
+          "type": "string",
+          "description": "Permanent GitHub Release URL.",
+          "maxLength": 600
+        },
+        "artifactSizeBytes": {
+          "type": "integer",
+          "description": "Size of the compiled artifact in bytes."
+        },
+        "playStoreReady": {
+          "type": "boolean",
+          "description": "Whether this build meets Play Store AAB/release requirements."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional release notes or build error summary.",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the build record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the build record was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "appName",
+        "packageId",
+        "versionName",
+        "versionCode",
+        "sourceType",
+        "sourceRef",
+        "branch",
+        "stackId",
+        "stackLabel",
+        "language",
+        "outputFormat",
+        "buildMode",
+        "status",
+        "playStoreReady",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BuilderConfig": {
+      "title": "BuilderConfig",
+      "description": "Non-secret GitHub Builder Repository preferences per user (never stores tokens or passwords).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "defaultBuilderRepo": {
+          "type": "string",
+          "description": "Default GitHub owner/repo used for Actions builds.",
+          "maxLength": 200
+        },
+        "defaultBranch": {
+          "type": "string",
+          "description": "Default branch name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "defaultOutputFormat": {
+          "type": "string",
+          "description": "Preferred build output format.",
+          "enum": ["apk", "aab", "both"]
+        },
+        "defaultBuildMode": {
+          "type": "string",
+          "description": "Preferred build mode.",
+          "enum": ["debug", "release"]
+        },
+        "publishToReleases": {
+          "type": "boolean",
+          "description": "Whether builds publish permanent GitHub Releases."
+        },
+        "targetSdk": {
+          "type": "integer",
+          "description": "Default Android targetSdkVersion."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when config was updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "defaultBranch",
+        "defaultOutputFormat",
+        "defaultBuildMode",
+        "publishToReleases",
+        "targetSdk",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/apkBuilds/{buildId}": {
+      "schema": {
+        "$ref": "#/entities/ApkBuild"
+      },
+      "description": "Persistent APK and AAB build library records scoped strictly to each authenticated owner."
+    },
+    "/builderConfigs/{userId}": {
+      "schema": {
+        "$ref": "#/entities/BuilderConfig"
+      },
+      "description": "Non-secret default builder repository preferences for each authenticated user."
+    }
+  }
+}

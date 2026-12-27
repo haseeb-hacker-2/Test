@@ -1,0 +1,199 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalBoundedString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidApkBuild(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'appName',
+          'packageId',
+          'versionName',
+          'versionCode',
+          'sourceType',
+          'sourceRef',
+          'branch',
+          'stackId',
+          'stackLabel',
+          'language',
+          'outputFormat',
+          'buildMode',
+          'status',
+          'playStoreReady',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'appName',
+          'packageId',
+          'versionName',
+          'versionCode',
+          'sourceType',
+          'sourceRef',
+          'branch',
+          'stackId',
+          'stackLabel',
+          'language',
+          'outputFormat',
+          'buildMode',
+          'status',
+          'builderRepo',
+          'workflowRunId',
+          'workflowRunUrl',
+          'downloadUrl',
+          'releaseUrl',
+          'artifactSizeBytes',
+          'playStoreReady',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == request.auth.uid
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 100
+        && data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 160 && data.packageId.matches('^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$')
+        && data.versionName is string && data.versionName.size() >= 1 && data.versionName.size() <= 40
+        && data.versionCode is int && data.versionCode >= 1 && data.versionCode <= 999999
+        && data.sourceType in ['link', 'upload']
+        && data.sourceRef is string && data.sourceRef.size() >= 1 && data.sourceRef.size() <= 500
+        && data.branch is string && data.branch.size() >= 1 && data.branch.size() <= 120
+        && data.stackId is string && data.stackId.size() >= 1 && data.stackId.size() <= 60
+        && data.stackLabel is string && data.stackLabel.size() >= 1 && data.stackLabel.size() <= 80
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 60
+        && data.outputFormat in ['apk', 'aab', 'both']
+        && data.buildMode in ['debug', 'release']
+        && data.status in ['draft', 'queued', 'building', 'success', 'failed']
+        && isOptionalBoundedString(data, 'builderRepo', 200)
+        && isOptionalBoundedString(data, 'workflowRunId', 40)
+        && isOptionalBoundedString(data, 'workflowRunUrl', 500)
+        && isOptionalBoundedString(data, 'downloadUrl', 600)
+        && isOptionalBoundedString(data, 'releaseUrl', 600)
+        && (!('artifactSizeBytes' in data) || (data.artifactSizeBytes is int && data.artifactSizeBytes >= 0 && data.artifactSizeBytes <= 2147483647))
+        && data.playStoreReady is bool
+        && isOptionalBoundedString(data, 'notes', 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBuilderConfig(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'defaultBranch',
+          'defaultOutputFormat',
+          'defaultBuildMode',
+          'publishToReleases',
+          'targetSdk',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'defaultBuilderRepo',
+          'defaultBranch',
+          'defaultOutputFormat',
+          'defaultBuildMode',
+          'publishToReleases',
+          'targetSdk',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId
+        && isOptionalBoundedString(data, 'defaultBuilderRepo', 200)
+        && data.defaultBranch is string && data.defaultBranch.size() >= 1 && data.defaultBranch.size() <= 120
+        && data.defaultOutputFormat in ['apk', 'aab', 'both']
+        && data.defaultBuildMode in ['debug', 'release']
+        && data.publishToReleases is bool
+        && data.targetSdk is int && data.targetSdk >= 24 && data.targetSdk <= 36
+        && data.updatedAt is timestamp;
+    }
+
+    // Persistent APK Library records scoped strictly to each authenticated owner
+    match /apkBuilds/{buildId} {
+      allow get: if isSignedIn() && isValidId(buildId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(buildId)
+        && isValidApkBuild(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(buildId)
+        && isValidApkBuild(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status in ['draft', 'queued', 'building', 'failed', 'success']
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'downloadUrl',
+          'releaseUrl',
+          'workflowRunUrl',
+          'artifactSizeBytes',
+          'notes',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser() && isValidId(buildId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Non-secret Builder Repository preferences per user
+    match /builderConfigs/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidBuilderConfig(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidBuilderConfig(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'defaultBuilderRepo',
+          'defaultBranch',
+          'defaultOutputFormat',
+          'defaultBuildMode',
+          'publishToReleases',
+          'targetSdk',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && userId == request.auth.uid;
+    }
+  }
+}
