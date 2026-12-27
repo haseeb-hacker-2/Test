@@ -5,7 +5,7 @@ export const DEFAULT_WORKFLOW_OPTIONS: WorkflowOptions = {
   stackId: 'auto',
   outputFormat: 'both',
   buildMode: 'release',
-  javaVersion: '17',
+  javaVersion: '21',
   targetSdk: 35,
   minSdk: 24,
   publishToRelease: true,
@@ -109,6 +109,7 @@ env:
   ANDROID_MIN_SDK: "${opts.minSdk}"
   ORG_GRADLE_OPTS: "-Xmx4096m -Dfile.encoding=UTF-8 -Dorg.gradle.daemon=false"
   GRADLE_OPTS: "-Dorg.gradle.parallel=true -Dorg.gradle.caching=true"
+  NPM_CONFIG_LEGACY_PEER_DEPS: "true"
 
 jobs:
   build-android:
@@ -374,7 +375,7 @@ jobs:
                 break
               fi
             done
-            npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+            npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
             if [ ! -f "capacitor.config.json" ] && [ ! -f "capacitor.config.ts" ]; then
               npx cap init "$APP_NAME" "$PKG_ID" --web-dir "$WEB_DIR"
             fi
@@ -388,7 +389,7 @@ jobs:
             mkdir -p www_dist
             cp -a . www_dist/ 2>/dev/null || true
             rm -rf www_dist/node_modules www_dist/www_dist www_dist/android www_dist/.git
-            npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+            npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
             npx cap init "$APP_NAME" "$PKG_ID" --web-dir "www_dist"
             npx cap add android
             npx cap sync android

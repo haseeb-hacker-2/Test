@@ -41,9 +41,10 @@ env:
   APP_NAME: "HASEEB"
   PACKAGE_ID: "com.haseeb.studio"
   ICON_PATH: "public/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg"
-  JAVA_VERSION: "17"
+  JAVA_VERSION: "21"
   ORG_GRADLE_OPTS: "-Xmx4096m -Dfile.encoding=UTF-8 -Dorg.gradle.daemon=false"
   GRADLE_OPTS: "-Dorg.gradle.parallel=true -Dorg.gradle.caching=true"
+  NPM_CONFIG_LEGACY_PEER_DEPS: "true"
 
 jobs:
   build-haseeb-android:
@@ -62,7 +63,7 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Setup Java 17 (Temurin)
+      - name: Setup Java 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -89,11 +90,11 @@ jobs:
       - name: Build HASEEB web bundle
         run: npx vite build
 
-      - name: Install Capacitor Android & generate com.haseeb.studio project
+      - name: Install Capacitor 7 Android & generate com.haseeb.studio project
         shell: bash
         run: |
           set -euo pipefail
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           if [ ! -d "android" ]; then
             npx cap add android
           fi
@@ -107,7 +108,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Ensure AndroidManifest has INTERNET permission and HASEEB label
+          # Ensure AndroidManifest has INTERNET permission
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ] && ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <application|' "$MANIFEST"
@@ -115,6 +116,7 @@ jobs:
 
           # Ensure strings.xml carries HASEEB and com.haseeb.studio
           STRINGS="android/app/src/main/res/values/strings.xml"
+          mkdir -p "$(dirname "$STRINGS")"
           cat > "$STRINGS" <<EOF
           <?xml version='1.0' encoding='utf-8'?>
           <resources>
@@ -125,25 +127,25 @@ jobs:
           </resources>
           EOF
 
-          # Patch versionCode and versionName + targetSdk 35 inside android/app/build.gradle
+          # Patch versionCode and versionName inside android/app/build.gradle
           APP_GRADLE="android/app/build.gradle"
           if [ -f "$APP_GRADLE" ]; then
-            sed -i -E "s/applicationId \"[^\"]+\"/applicationId \"com.haseeb.studio\"/" "$APP_GRADLE"
-            sed -i -E "s/versionCode [0-9]+/versionCode ${VER_CODE}/" "$APP_GRADLE"
-            sed -i -E "s/versionName \"[^\"]+\"/versionName \"${VER_NAME}\"/" "$APP_GRADLE"
+            sed -i -E 's/(applicationId[[:space:]]+)"[^"]+"/\1"com.haseeb.studio"/' "$APP_GRADLE"
+            sed -i -E "s/(versionCode[[:space:]]+)[0-9]+/\1${VER_CODE}/" "$APP_GRADLE"
+            sed -i -E "s/(versionName[[:space:]]+)\"[^\"]+\"/\1\"${VER_NAME}\"/" "$APP_GRADLE"
           fi
 
           VARS_GRADLE="android/variables.gradle"
           if [ -f "$VARS_GRADLE" ]; then
-            sed -i -E "s/compileSdkVersion = [0-9]+/compileSdkVersion = 35/" "$VARS_GRADLE"
-            sed -i -E "s/targetSdkVersion = [0-9]+/targetSdkVersion = 35/" "$VARS_GRADLE"
-            sed -i -E "s/minSdkVersion = [0-9]+/minSdkVersion = 24/" "$VARS_GRADLE"
+            sed -i -E 's/compileSdkVersion = [0-9]+/compileSdkVersion = 35/' "$VARS_GRADLE"
+            sed -i -E 's/targetSdkVersion = [0-9]+/targetSdkVersion = 35/' "$VARS_GRADLE"
+            sed -i -E 's/minSdkVersion = [0-9]+/minSdkVersion = 24/' "$VARS_GRADLE"
           fi
 
-          # Verify custom HASEEB launcher icon generation across all Android densities
+          # Generate custom HASEEB launcher icons across all Android densities
           if [ -f "$ICON_PATH" ]; then
-            python3 -m pip install --quiet Pillow
-            python3 - <<'PYEOF'
+            python3 -m pip install --quiet --break-system-packages Pillow || pip3 install --quiet Pillow || true
+            python3 - <<'PYEOF' || echo "Warning: icon resize skipped, using default Capacitor icon."
           import os
           from PIL import Image, ImageDraw
 
@@ -176,7 +178,6 @@ jobs:
               resized = square.resize((size, size), Image.Resampling.LANCZOS)
               resized.save(os.path.join(out_dir, "ic_launcher.png"))
 
-              # Circular mask for ic_launcher_round
               mask = Image.new("L", (size, size), 0)
               draw = ImageDraw.Draw(mask)
               draw.ellipse((0, 0, size - 1, size - 1), fill=255)
@@ -190,12 +191,14 @@ jobs:
               resized_fg = square.resize((size, size), Image.Resampling.LANCZOS)
               resized_fg.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
 
-          # Solid black adaptive icon background to match the HASEEB gold logo
           bg_xml = "android/app/src/main/res/values/ic_launcher_background.xml"
+          os.makedirs(os.path.dirname(bg_xml), exist_ok=True)
           with open(bg_xml, "w", encoding="utf-8") as f:
               f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#000000</color>\n</resources>\n')
           print("Generated HASEEB launcher icons across all Android densities.")
           PYEOF
+          else
+            echo "Warning: $ICON_PATH not found."
           fi
 
       - name: Configure optional Play Store Release Keystore
@@ -233,7 +236,7 @@ jobs:
             echo "Release keystore configured from GitHub Secrets."
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "No keystore secrets detected — unsigned release AAB/APK fallback + signed debug APK will be generated."
+            echo "No keystore secrets detected — building signed debug APK + unsigned release AAB/APK fallback."
           fi
 
       - name: Compile HASEEB APK & Play Store AAB
