@@ -35,7 +35,7 @@ on:
       output_format:
         description: "Android output format (apk, aab for Play Store, or both)"
         required: false
-        default: "both"
+        default: "apk"
         type: choice
         options:
           - apk
@@ -44,7 +44,7 @@ on:
       build_mode:
         description: "debug (fast test) or release (Play Store signing when secrets exist)"
         required: false
-        default: "release"
+        default: "debug"
         type: choice
         options:
           - debug
@@ -52,11 +52,11 @@ on:
       app_name:
         description: "Display app name (used when auto-wrapping web projects)"
         required: false
-        default: "HASEEB"
+        default: "HASEEB UASSETGUI source"
       package_id:
         description: "Android package ID (applicationId)"
         required: false
-        default: "com.haseeb.studio"
+        default: "com.haseeb.studio.haseeb_uassetgui_source"
       version_name:
         description: "Version name (e.g. 1.0.0)"
         required: false
@@ -152,10 +152,10 @@ jobs:
           fi
 
           EFF_STACK="${EFF_STACK:-auto}"
-          EFF_FORMAT="${EFF_FORMAT:-both}"
-          EFF_MODE="${EFF_MODE:-release}"
-          EFF_APP_NAME="${EFF_APP_NAME:-HASEEB}"
-          EFF_PKG_ID="${EFF_PKG_ID:-com.haseeb.studio}"
+          EFF_FORMAT="${EFF_FORMAT:-apk}"
+          EFF_MODE="${EFF_MODE:-debug}"
+          EFF_APP_NAME="${EFF_APP_NAME:-HASEEB UASSETGUI source}"
+          EFF_PKG_ID="${EFF_PKG_ID:-com.haseeb.studio.haseeb_uassetgui_source}"
           EFF_VER_NAME="${EFF_VER_NAME:-1.0.0}"
           EFF_VER_CODE="${EFF_VER_CODE:-1}"
           EFF_PUBLISH="${EFF_PUBLISH:-true}"
@@ -393,8 +393,8 @@ jobs:
         shell: bash
         env:
           WORKDIR: ${{ steps.source.outputs.workdir }}
-          FORMAT: ${{ steps.source.outputs.output_format || 'both' }}
-          MODE: ${{ steps.source.outputs.build_mode || 'release' }}
+          FORMAT: ${{ steps.source.outputs.output_format || 'apk' }}
+          MODE: ${{ steps.source.outputs.build_mode || 'debug' }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -422,10 +422,10 @@ jobs:
         env:
           WORKDIR: ${{ steps.source.outputs.workdir }}
           STACK: ${{ steps.detect.outputs.stack }}
-          FORMAT: ${{ steps.source.outputs.output_format || 'both' }}
-          MODE: ${{ steps.source.outputs.build_mode || 'release' }}
-          APP_NAME: ${{ steps.source.outputs.app_name || 'HASEEB' }}
-          PKG_ID: ${{ steps.source.outputs.package_id || 'com.haseeb.studio' }}
+          FORMAT: ${{ steps.source.outputs.output_format || 'apk' }}
+          MODE: ${{ steps.source.outputs.build_mode || 'debug' }}
+          APP_NAME: ${{ steps.source.outputs.app_name || 'HASEEB UASSETGUI source' }}
+          PKG_ID: ${{ steps.source.outputs.package_id || 'com.haseeb.studio.haseeb_uassetgui_source' }}
           VER_NAME: ${{ steps.source.outputs.version_name || '1.0.0' }}
           VER_CODE: ${{ steps.source.outputs.version_code || '1' }}
           KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
@@ -691,8 +691,8 @@ jobs:
         shell: bash
         env:
           WORKDIR: ${{ steps.source.outputs.workdir }}
-          FORMAT: ${{ steps.source.outputs.output_format || 'both' }}
-          MODE: ${{ steps.source.outputs.build_mode || 'release' }}
+          FORMAT: ${{ steps.source.outputs.output_format || 'apk' }}
+          MODE: ${{ steps.source.outputs.build_mode || 'debug' }}
           STACK: ${{ steps.detect.outputs.stack }}
         run: |
           set -euo pipefail
@@ -719,9 +719,9 @@ jobs:
         shell: bash
         env:
           WORKDIR: ${{ steps.source.outputs.workdir }}
-          MODE: ${{ steps.source.outputs.build_mode || 'release' }}
-          APP_NAME: ${{ steps.source.outputs.app_name || 'HASEEB' }}
-          PKG_ID: ${{ steps.source.outputs.package_id || 'com.haseeb.studio' }}
+          MODE: ${{ steps.source.outputs.build_mode || 'debug' }}
+          APP_NAME: ${{ steps.source.outputs.app_name || 'HASEEB UASSETGUI source' }}
+          PKG_ID: ${{ steps.source.outputs.package_id || 'com.haseeb.studio.haseeb_uassetgui_source' }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -744,7 +744,7 @@ jobs:
         shell: bash
         env:
           WORKDIR: ${{ steps.source.outputs.workdir }}
-          FORMAT: ${{ steps.source.outputs.output_format || 'both' }}
+          FORMAT: ${{ steps.source.outputs.output_format || 'apk' }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -759,7 +759,7 @@ jobs:
         shell: bash
         env:
           WORKDIR: ${{ steps.source.outputs.workdir }}
-          MODE: ${{ steps.source.outputs.build_mode || 'release' }}
+          MODE: ${{ steps.source.outputs.build_mode || 'debug' }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -785,7 +785,7 @@ jobs:
         shell: bash
         env:
           WORKDIR: ${{ steps.source.outputs.workdir }}
-          FORMAT: ${{ steps.source.outputs.output_format || 'both' }}
+          FORMAT: ${{ steps.source.outputs.output_format || 'apk' }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -837,7 +837,7 @@ jobs:
       - name: Upload APK / AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: haseeb-${{ steps.source.outputs.package_id || 'com.haseeb.studio' }}-v${{ steps.source.outputs.version_name || '1.0.0' }}
+          name: haseeb-${{ steps.source.outputs.package_id || 'com.haseeb.studio.haseeb_uassetgui_source' }}-v${{ steps.source.outputs.version_name || '1.0.0' }}
           path: ${{ steps.collect.outputs.output_dir }}/*
           retention-days: 90
 
@@ -846,13 +846,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "build-v${{ steps.source.outputs.version_name || '1.0.0' }}-${{ github.run_number }}"
-          name: "${{ steps.source.outputs.app_name || 'HASEEB' }} v${{ steps.source.outputs.version_name || '1.0.0' }} (Build #${{ github.run_number }})"
+          name: "${{ steps.source.outputs.app_name || 'HASEEB UASSETGUI source' }} v${{ steps.source.outputs.version_name || '1.0.0' }} (Build #${{ github.run_number }})"
           body: |
             Built automatically by HASEEB Universal Workflow.
             - Stack: ${{ steps.detect.outputs.stack }}
-            - Package ID: ${{ steps.source.outputs.package_id || 'com.haseeb.studio' }}
-            - Format: ${{ steps.source.outputs.output_format || 'both' }}
-            - Mode: ${{ steps.source.outputs.build_mode || 'release' }}
+            - Package ID: ${{ steps.source.outputs.package_id || 'com.haseeb.studio.haseeb_uassetgui_source' }}
+            - Format: ${{ steps.source.outputs.output_format || 'apk' }}
+            - Mode: ${{ steps.source.outputs.build_mode || 'debug' }}
             - Signed Release Keystore: ${{ steps.signing.outputs.signed }}
           files: ${{ steps.collect.outputs.output_dir }}/*
         env:

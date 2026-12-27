@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#FF000000</color>
+    <color name="bar">#FF2B2B2B</color>
+    <color name="bar2">#FF3A3A3A</color>
+    <color name="border">#FF666666</color>
+    <color name="text">#FFFFFFFF</color>
+    <color name="text_dim">#FFAAAAAA</color>
+    <color name="name">#FF7EC8E3</color>
+    <color name="type">#FF7EC8E3</color>
+    <color name="value">#FFE8E8E8</color>
+    <color name="valuehdr">#FFD2691E</color>
+    <color name="green">#FF3C8C3C</color>
+    <color name="sel">#FF444444</color>
+    <color name="inactive">#FF555555</color>
+    <color name="iconbg">#FF0B0F1A</color>
+</resources>

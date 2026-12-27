@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Name Map row: Name (editable, shown ONCE) | Type | Variant | Length -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingTop="4dp" android:paddingBottom="4dp">
+
+    <EditText android:id="@+id/tvName"
+        style="@style/colName"
+        android:textColor="#FFFFFFFF"
+        android:background="@null"
+        android:singleLine="true"
+        android:inputType="text"
+        android:paddingStart="3dp" android:paddingEnd="3dp"
+        android:paddingTop="2dp" android:paddingBottom="2dp" />
+    <TextView android:id="@+id/tvType"  style="@style/colType"  android:textColor="@color/type" />
+    <TextView android:id="@+id/tvVar"   style="@style/colVar"   android:textColor="@color/text_dim" />
+    <TextView android:id="@+id/tvValue" style="@style/colValue" android:textColor="@color/value" />
+</LinearLayout>
