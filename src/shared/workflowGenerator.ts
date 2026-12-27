@@ -121,7 +121,7 @@ jobs:
       - name: Checkout builder repository
         uses: actions/checkout@v4
         with:
-          ref: \${{ inputs.source_branch != '' && inputs.source_repo == '' && inputs.source_branch || github.ref }}
+          ref: \${{ github.event_name == 'push' && github.ref || (inputs.source_repo == '' && inputs.source_branch != '' && inputs.source_branch) || github.ref }}
           fetch-depth: 1
 
       - name: Resolve source workspace (in-repo or external clone)
@@ -130,14 +130,70 @@ jobs:
         env:
           INPUT_REPO: \${{ inputs.source_repo }}
           INPUT_BRANCH: \${{ inputs.source_branch }}
+          INPUT_STACK: \${{ inputs.stack_type }}
+          INPUT_FORMAT: \${{ inputs.output_format }}
+          INPUT_MODE: \${{ inputs.build_mode }}
+          INPUT_APP_NAME: \${{ inputs.app_name }}
+          INPUT_PKG_ID: \${{ inputs.package_id }}
+          INPUT_VER_NAME: \${{ inputs.version_name }}
+          INPUT_VER_CODE: \${{ inputs.version_code }}
+          INPUT_PUBLISH: \${{ inputs.publish_release }}
         run: |
           set -euo pipefail
           WORKDIR="$GITHUB_WORKSPACE/src_app"
           mkdir -p "$WORKDIR"
 
-          if [ -n "$INPUT_REPO" ]; then
-            echo "Cloning external source: $INPUT_REPO"
-            REPO_URL="$INPUT_REPO"
+          EFF_REPO="$INPUT_REPO"
+          EFF_BRANCH="$INPUT_BRANCH"
+          EFF_STACK="$INPUT_STACK"
+          EFF_FORMAT="$INPUT_FORMAT"
+          EFF_MODE="$INPUT_MODE"
+          EFF_APP_NAME="$INPUT_APP_NAME"
+          EFF_PKG_ID="$INPUT_PKG_ID"
+          EFF_VER_NAME="$INPUT_VER_NAME"
+          EFF_VER_CODE="$INPUT_VER_CODE"
+          EFF_PUBLISH="$INPUT_PUBLISH"
+
+          if [ -f "$GITHUB_WORKSPACE/.haseeb-build.json" ]; then
+            echo "Found .haseeb-build.json trigger metadata..."
+            read_cfg() {
+              python3 -c "import json,sys; d=json.load(open('$GITHUB_WORKSPACE/.haseeb-build.json')); v=d.get(sys.argv[1],''); print('true' if v is True else ('false' if v is False else str(v)))" "$1" 2>/dev/null || echo ""
+            }
+            [ -z "$EFF_REPO" ] && EFF_REPO="$(read_cfg source_repo)"
+            [ -z "$EFF_BRANCH" ] && EFF_BRANCH="$(read_cfg source_branch)"
+            [ -z "$EFF_STACK" ] && EFF_STACK="$(read_cfg stack_type)"
+            [ -z "$EFF_FORMAT" ] && EFF_FORMAT="$(read_cfg output_format)"
+            [ -z "$EFF_MODE" ] && EFF_MODE="$(read_cfg build_mode)"
+            [ -z "$EFF_APP_NAME" ] && EFF_APP_NAME="$(read_cfg app_name)"
+            [ -z "$EFF_PKG_ID" ] && EFF_PKG_ID="$(read_cfg package_id)"
+            [ -z "$EFF_VER_NAME" ] && EFF_VER_NAME="$(read_cfg version_name)"
+            [ -z "$EFF_VER_CODE" ] && EFF_VER_CODE="$(read_cfg version_code)"
+            [ -z "$EFF_PUBLISH" ] && EFF_PUBLISH="$(read_cfg publish_release)"
+          fi
+
+          EFF_STACK="\${EFF_STACK:-${opts.stackId}}"
+          EFF_FORMAT="\${EFF_FORMAT:-${opts.outputFormat}}"
+          EFF_MODE="\${EFF_MODE:-${opts.buildMode}}"
+          EFF_APP_NAME="\${EFF_APP_NAME:-${safeAppName}}"
+          EFF_PKG_ID="\${EFF_PKG_ID:-${safePkg}}"
+          EFF_VER_NAME="\${EFF_VER_NAME:-1.0.0}"
+          EFF_VER_CODE="\${EFF_VER_CODE:-1}"
+          EFF_PUBLISH="\${EFF_PUBLISH:-${opts.publishToRelease ? 'true' : 'false'}}"
+
+          {
+            echo "stack_type=$EFF_STACK"
+            echo "output_format=$EFF_FORMAT"
+            echo "build_mode=$EFF_MODE"
+            echo "app_name=$EFF_APP_NAME"
+            echo "package_id=$EFF_PKG_ID"
+            echo "version_name=$EFF_VER_NAME"
+            echo "version_code=$EFF_VER_CODE"
+            echo "publish_release=$EFF_PUBLISH"
+          } >> "$GITHUB_OUTPUT"
+
+          if [ -n "$EFF_REPO" ]; then
+            echo "Cloning external source: $EFF_REPO"
+            REPO_URL="$EFF_REPO"
             if [[ "$REPO_URL" =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]]; then
               REPO_URL="https://github.com/\${REPO_URL}.git"
             fi
@@ -145,7 +201,7 @@ jobs:
               echo "::error::Only valid https://github.com/owner/repo URLs are allowed."
               exit 1
             fi
-            BRANCH="\${INPUT_BRANCH:-main}"
+            BRANCH="\${EFF_BRANCH:-main}"
             if ! git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$WORKDIR" 2>/dev/null; then
               echo "Branch '$BRANCH' not found, cloning default branch..."
               rm -rf "$WORKDIR" && mkdir -p "$WORKDIR"
@@ -155,7 +211,7 @@ jobs:
             echo "Using repository files in current checkout..."
             shopt -s dotglob
             cp -a "$GITHUB_WORKSPACE"/* "$WORKDIR"/ 2>/dev/null || true
-            rm -rf "$WORKDIR/src_app" "$WORKDIR/.git"
+            rm -rf "$WORKDIR/src_app" "$WORKDIR/.git" "$WORKDIR/.haseeb-build.json"
           fi
 
           # Auto-unwrap single top-level directory (common in uploaded ZIP exports)
@@ -173,7 +229,7 @@ jobs:
         shell: bash
         env:
           WORKDIR: \${{ steps.source.outputs.workdir }}
-          REQUESTED: \${{ inputs.stack_type || '${opts.stackId}' }}
+          REQUESTED: \${{ steps.source.outputs.stack_type || '${opts.stackId}' }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -275,8 +331,8 @@ jobs:
         shell: bash
         env:
           WORKDIR: \${{ steps.source.outputs.workdir }}
-          FORMAT: \${{ inputs.output_format || '${opts.outputFormat}' }}
-          MODE: \${{ inputs.build_mode || '${opts.buildMode}' }}
+          FORMAT: \${{ steps.source.outputs.output_format || '${opts.outputFormat}' }}
+          MODE: \${{ steps.source.outputs.build_mode || '${opts.buildMode}' }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -304,12 +360,12 @@ jobs:
         env:
           WORKDIR: \${{ steps.source.outputs.workdir }}
           STACK: \${{ steps.detect.outputs.stack }}
-          FORMAT: \${{ inputs.output_format || '${opts.outputFormat}' }}
-          MODE: \${{ inputs.build_mode || '${opts.buildMode}' }}
-          APP_NAME: \${{ inputs.app_name || '${safeAppName}' }}
-          PKG_ID: \${{ inputs.package_id || '${safePkg}' }}
-          VER_NAME: \${{ inputs.version_name || '1.0.0' }}
-          VER_CODE: \${{ inputs.version_code || '1' }}
+          FORMAT: \${{ steps.source.outputs.output_format || '${opts.outputFormat}' }}
+          MODE: \${{ steps.source.outputs.build_mode || '${opts.buildMode}' }}
+          APP_NAME: \${{ steps.source.outputs.app_name || '${safeAppName}' }}
+          PKG_ID: \${{ steps.source.outputs.package_id || '${safePkg}' }}
+          VER_NAME: \${{ steps.source.outputs.version_name || '1.0.0' }}
+          VER_CODE: \${{ steps.source.outputs.version_code || '1' }}
           KEYSTORE_PATH: \${{ steps.signing.outputs.keystore_path }}
           KEYSTORE_PASSWORD: \${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: \${{ secrets.KEY_ALIAS }}
@@ -351,7 +407,7 @@ jobs:
             # Ensure INTERNET permission
             MANIFEST="$WORKDIR/android/app/src/main/AndroidManifest.xml"
             if [ -f "$MANIFEST" ] && ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
-              sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <application|' "$MANIFEST"
+              sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\\n    <application|' "$MANIFEST"
             fi
 
             # Configure app name & package id
@@ -384,11 +440,7 @@ jobs:
 
             # Apply custom HASEEB icon & replace ALL default Capacitor splash screens when icon exists
             ICON_SRC=""
-            for cand in \
-              "$WORKDIR/public/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg" \
-              "$WORKDIR/public/icon.png" \
-              "$WORKDIR/public/logo.png" \
-              "$WORKDIR/assets/icon.png"; do
+            for cand in "$WORKDIR/public/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg" "$WORKDIR/public/icon.png" "$WORKDIR/public/logo.png" "$WORKDIR/assets/icon.png"; do
               if [ -f "$cand" ]; then
                 ICON_SRC="$cand"
                 break
@@ -577,8 +629,8 @@ jobs:
         shell: bash
         env:
           WORKDIR: \${{ steps.source.outputs.workdir }}
-          FORMAT: \${{ inputs.output_format || '${opts.outputFormat}' }}
-          MODE: \${{ inputs.build_mode || '${opts.buildMode}' }}
+          FORMAT: \${{ steps.source.outputs.output_format || '${opts.outputFormat}' }}
+          MODE: \${{ steps.source.outputs.build_mode || '${opts.buildMode}' }}
           STACK: \${{ steps.detect.outputs.stack }}
         run: |
           set -euo pipefail
@@ -605,9 +657,9 @@ jobs:
         shell: bash
         env:
           WORKDIR: \${{ steps.source.outputs.workdir }}
-          MODE: \${{ inputs.build_mode || '${opts.buildMode}' }}
-          APP_NAME: \${{ inputs.app_name || '${safeAppName}' }}
-          PKG_ID: \${{ inputs.package_id || '${safePkg}' }}
+          MODE: \${{ steps.source.outputs.build_mode || '${opts.buildMode}' }}
+          APP_NAME: \${{ steps.source.outputs.app_name || '${safeAppName}' }}
+          PKG_ID: \${{ steps.source.outputs.package_id || '${safePkg}' }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -630,7 +682,7 @@ jobs:
         shell: bash
         env:
           WORKDIR: \${{ steps.source.outputs.workdir }}
-          FORMAT: \${{ inputs.output_format || '${opts.outputFormat}' }}
+          FORMAT: \${{ steps.source.outputs.output_format || '${opts.outputFormat}' }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -645,7 +697,7 @@ jobs:
         shell: bash
         env:
           WORKDIR: \${{ steps.source.outputs.workdir }}
-          MODE: \${{ inputs.build_mode || '${opts.buildMode}' }}
+          MODE: \${{ steps.source.outputs.build_mode || '${opts.buildMode}' }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -671,7 +723,7 @@ jobs:
         shell: bash
         env:
           WORKDIR: \${{ steps.source.outputs.workdir }}
-          FORMAT: \${{ inputs.output_format || '${opts.outputFormat}' }}
+          FORMAT: \${{ steps.source.outputs.output_format || '${opts.outputFormat}' }}
         run: |
           set -euo pipefail
           cd "$WORKDIR"
@@ -694,7 +746,7 @@ jobs:
           UNITY_LICENSE: \${{ secrets.UNITY_LICENSE }}
         with:
           targetPlatform: Android
-          androidAppBundle: \${{ inputs.output_format == 'aab' || inputs.output_format == 'both' }}
+          androidAppBundle: \${{ steps.source.outputs.output_format == 'aab' || steps.source.outputs.output_format == 'both' }}
 
       # ---------- COLLECT & PUBLISH ARTIFACTS ----------
       - name: Collect built APK & AAB outputs
@@ -723,22 +775,22 @@ jobs:
       - name: Upload APK / AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: haseeb-\${{ inputs.package_id || '${safePkg}' }}-v\${{ inputs.version_name || '1.0.0' }}
+          name: haseeb-\${{ steps.source.outputs.package_id || '${safePkg}' }}-v\${{ steps.source.outputs.version_name || '1.0.0' }}
           path: \${{ steps.collect.outputs.output_dir }}/*
           retention-days: 90
 
       - name: Publish permanent GitHub Release (APK Library storage)
-        if: inputs.publish_release == true || inputs.publish_release == 'true' || ${opts.publishToRelease ? 'github.event_name == \'push\'' : 'false'}
+        if: steps.source.outputs.publish_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "build-v\${{ inputs.version_name || '1.0.0' }}-\${{ github.run_number }}"
-          name: "\${{ inputs.app_name || '${safeAppName}' }} v\${{ inputs.version_name || '1.0.0' }} (Build #\${{ github.run_number }})"
+          tag_name: "build-v\${{ steps.source.outputs.version_name || '1.0.0' }}-\${{ github.run_number }}"
+          name: "\${{ steps.source.outputs.app_name || '${safeAppName}' }} v\${{ steps.source.outputs.version_name || '1.0.0' }} (Build #\${{ github.run_number }})"
           body: |
             Built automatically by HASEEB Universal Workflow.
             - Stack: \${{ steps.detect.outputs.stack }}
-            - Package ID: \${{ inputs.package_id || '${safePkg}' }}
-            - Format: \${{ inputs.output_format || '${opts.outputFormat}' }}
-            - Mode: \${{ inputs.build_mode || '${opts.buildMode}' }}
+            - Package ID: \${{ steps.source.outputs.package_id || '${safePkg}' }}
+            - Format: \${{ steps.source.outputs.output_format || '${opts.outputFormat}' }}
+            - Mode: \${{ steps.source.outputs.build_mode || '${opts.buildMode}' }}
             - Signed Release Keystore: \${{ steps.signing.outputs.signed }}
           files: \${{ steps.collect.outputs.output_dir }}/*
         env:

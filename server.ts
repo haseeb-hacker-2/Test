@@ -93,7 +93,9 @@ function sanitizeZipPath(entryPath: string): string | null {
     normalized.includes('/.gradle/') ||
     normalized.includes('/.dart_tool/') ||
     normalized.includes('/dist/') ||
-    normalized.includes('/build/intermediates/')
+    normalized.includes('/build/intermediates/') ||
+    normalized === WORKFLOW_FILE_PATH ||
+    normalized === '.haseeb-build.json'
   ) {
     return null;
   }
@@ -404,38 +406,99 @@ app.post('/api/github/repo/create', async (req: Request, res: Response) => {
   }
 });
 
-// Helper: resolve the repository's actual default branch (prevents 422 when main vs master differs)
+// Helper: ensure repo exists, resolve actual default branch, and auto-initialize brand-new empty repos
+async function ensureBranchWithCommit(
+  owner: string,
+  repo: string,
+  requestedBranch: string,
+  token: string,
+): Promise<{ branch: string; commitSha: string }> {
+  const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const repoRes = await githubFetch(repoPath, token, { cache: 'no-store' });
+  if (repoRes.status === 404) {
+    throw new Error(
+      `Repository "${owner}/${repo}" not found (404). Check the Builder Repository name and ensure your token has 'repo' access.`,
+    );
+  }
+  if (!repoRes.ok) {
+    const errJson = (await repoRes.json().catch(() => ({}))) as { message?: string };
+    throw new Error(errJson.message || `Could not access ${owner}/${repo} (${repoRes.status}).`);
+  }
+  const repoMeta = (await repoRes.json()) as { default_branch?: string };
+  const preferredBranch = repoMeta.default_branch || requestedBranch || 'main';
+
+  const refRes = await githubFetch(
+    `${repoPath}/git/ref/heads/${encodeURIComponent(preferredBranch)}`,
+    token,
+    { cache: 'no-store' },
+  );
+  if (refRes.ok) {
+    const refJson = (await refRes.json()) as { object?: { sha?: string } };
+    if (refJson.object?.sha) {
+      return { branch: preferredBranch, commitSha: refJson.object.sha };
+    }
+  }
+
+  const branchesRes = await githubFetch(`${repoPath}/branches?per_page=10`, token, { cache: 'no-store' });
+  if (branchesRes.ok) {
+    const branches = (await branchesRes.json()) as Array<{ name: string; commit: { sha: string } }>;
+    if (branches.length > 0 && branches[0].commit?.sha) {
+      return { branch: branches[0].name, commitSha: branches[0].commit.sha };
+    }
+  }
+
+  // Brand-new empty repository (0 commits): auto-initialize README.md
+  const initBranch = requestedBranch || preferredBranch || 'main';
+  const initRes = await githubFetch(`${repoPath}/contents/README.md`, token, {
+    method: 'PUT',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: 'chore: initialize HASEEB builder repository',
+      content: Buffer.from(`# ${repo}\n\nDedicated HASEEB Studio Android APK & AAB builder repository.\n`, 'utf8').toString('base64'),
+      branch: initBranch,
+    }),
+  });
+  if (!initRes.ok) {
+    const errJson = (await initRes.json().catch(() => ({}))) as { message?: string };
+    throw new Error(errJson.message || `Failed initializing empty repo ${owner}/${repo} (${initRes.status}).`);
+  }
+  const initJson = (await initRes.json()) as { commit?: { sha?: string } };
+  if (initJson.commit?.sha) {
+    return { branch: initBranch, commitSha: initJson.commit.sha };
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const afterRes = await githubFetch(`${repoPath}/git/ref/heads/${encodeURIComponent(initBranch)}`, token, {
+    cache: 'no-store',
+  });
+  if (!afterRes.ok) {
+    throw new Error(`Could not locate branch "${initBranch}" in ${owner}/${repo} after initialization.`);
+  }
+  const afterJson = (await afterRes.json()) as { object: { sha: string } };
+  return { branch: initBranch, commitSha: afterJson.object.sha };
+}
+
 async function resolveRepoDefaultBranch(
   owner: string,
   repo: string,
   requestedBranch: string,
   token: string,
 ): Promise<string> {
-  try {
-    const repoRes = await githubFetch(
-      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
-      token,
-      { cache: 'no-store' },
-    );
-    if (repoRes.ok) {
-      const meta = (await repoRes.json()) as { default_branch?: string };
-      if (meta.default_branch) return meta.default_branch;
-    }
-  } catch {
-    // Fall back to requested branch
-  }
-  return requestedBranch || 'main';
+  const info = await ensureBranchWithCommit(owner, repo, requestedBranch, token);
+  return info.branch;
 }
 
-// Helper: deploy universal workflow file into a repo branch with cache-busting & 409 SHA retry
+// Helper: deploy universal workflow file into a repo branch (skips unchanged YAML to prevent 409/422 lag)
 async function upsertWorkflowFile(
   owner: string,
   repo: string,
   branch: string,
   yamlContent: string,
   token: string,
-): Promise<{ htmlUrl: string; sha: string }> {
+): Promise<{ htmlUrl: string; sha: string; changed: boolean }> {
   let lastError = 'Failed to commit workflow file.';
+  const normalizedTarget = yamlContent.replace(/\r\n/g, '\n').trim();
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     let existingSha: string | undefined;
@@ -445,8 +508,18 @@ async function upsertWorkflowFile(
       { cache: 'no-store' },
     );
     if (getRes.ok) {
-      const existing = (await getRes.json()) as { sha?: string };
+      const existing = (await getRes.json()) as { sha?: string; content?: string; encoding?: string; html_url?: string };
       existingSha = existing.sha;
+      if (existing.encoding === 'base64' && existing.content) {
+        const decoded = Buffer.from(existing.content.replace(/\s+/g, ''), 'base64').toString('utf8').replace(/\r\n/g, '\n').trim();
+        if (decoded === normalizedTarget) {
+          return {
+            htmlUrl: existing.html_url || `https://github.com/${owner}/${repo}/blob/${branch}/${WORKFLOW_FILE_PATH}`,
+            sha: existing.sha || '',
+            changed: false,
+          };
+        }
+      }
     }
 
     const putRes = await githubFetch(
@@ -470,6 +543,7 @@ async function upsertWorkflowFile(
       return {
         htmlUrl: saved.content?.html_url || `https://github.com/${owner}/${repo}/blob/${branch}/${WORKFLOW_FILE_PATH}`,
         sha: saved.content?.sha || '',
+        changed: true,
       };
     }
 
@@ -485,6 +559,113 @@ async function upsertWorkflowFile(
   }
 
   throw new Error(lastError);
+}
+
+async function findAndEnableWorkflow(
+  owner: string,
+  repo: string,
+  token: string,
+): Promise<{ id?: number }> {
+  try {
+    const res = await githubFetch(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows?per_page=100&_t=${Date.now()}`,
+      token,
+      { cache: 'no-store' },
+    );
+    if (!res.ok) return {};
+    const json = (await res.json()) as { workflows?: Array<{ id: number; path: string; state: string }> };
+    const match = (json.workflows || []).find((wf) => wf.path === WORKFLOW_FILE_PATH);
+    if (!match) return {};
+    if (match.state && match.state.startsWith('disabled')) {
+      await githubFetch(
+        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/${match.id}/enable`,
+        token,
+        { method: 'PUT', cache: 'no-store' },
+      );
+    }
+    return { id: match.id };
+  } catch {
+    return {};
+  }
+}
+
+async function triggerLinkViaPushBranch(
+  owner: string,
+  repo: string,
+  baseCommitSha: string,
+  yamlContent: string,
+  triggerConfig: Record<string, string | boolean>,
+  appName: string,
+  token: string,
+): Promise<{ id?: number; html_url: string; status: string }> {
+  const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const [wfBlobRes, cfgBlobRes] = await Promise.all([
+    githubFetch(`${repoPath}/git/blobs`, token, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: Buffer.from(yamlContent, 'utf8').toString('base64'), encoding: 'base64' }),
+    }),
+    githubFetch(`${repoPath}/git/blobs`, token, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: Buffer.from(JSON.stringify(triggerConfig, null, 2), 'utf8').toString('base64'), encoding: 'base64' }),
+    }),
+  ]);
+  if (!wfBlobRes.ok || !cfgBlobRes.ok) {
+    throw new Error('Failed uploading build trigger files.');
+  }
+  const wfBlob = (await wfBlobRes.json()) as { sha: string };
+  const cfgBlob = (await cfgBlobRes.json()) as { sha: string };
+
+  const treeRes = await githubFetch(`${repoPath}/git/trees`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      base_tree: baseCommitSha,
+      tree: [
+        { path: WORKFLOW_FILE_PATH, mode: '100644', type: 'blob', sha: wfBlob.sha },
+        { path: '.haseeb-build.json', mode: '100644', type: 'blob', sha: cfgBlob.sha },
+      ],
+    }),
+  });
+  if (!treeRes.ok) throw new Error(`Failed creating trigger tree (${treeRes.status}).`);
+  const treeJson = (await treeRes.json()) as { sha: string };
+
+  const commitRes = await githubFetch(`${repoPath}/git/commits`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: `build(${appName}): trigger HASEEB universal build`,
+      tree: treeJson.sha,
+      parents: [baseCommitSha],
+    }),
+  });
+  if (!commitRes.ok) throw new Error(`Failed creating trigger commit (${commitRes.status}).`);
+  const commitJson = (await commitRes.json()) as { sha: string };
+
+  const slug = appName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'app';
+  const buildBranch = `build/link-${slug}-${Date.now().toString(36)}`;
+  const refRes = await githubFetch(`${repoPath}/git/refs`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ref: `refs/heads/${buildBranch}`, sha: commitJson.sha }),
+  });
+  if (!refRes.ok) throw new Error(`Failed creating build branch "${buildBranch}" (${refRes.status}).`);
+
+  await new Promise((resolve) => setTimeout(resolve, 2200));
+  const runsRes = await githubFetch(
+    `${repoPath}/actions/runs?branch=${encodeURIComponent(buildBranch)}&per_page=2&_t=${Date.now()}`,
+    token,
+    { cache: 'no-store' },
+  );
+  if (runsRes.ok) {
+    const runsData = (await runsRes.json()) as {
+      workflow_runs?: Array<{ id: number; html_url: string; status: string }>;
+    };
+    const latest = runsData.workflow_runs?.[0];
+    if (latest) return latest;
+  }
+  return { html_url: `https://github.com/${owner}/${repo}/actions`, status: 'queued' };
 }
 
 // Deploy workflow YAML to builder repo
@@ -577,45 +758,58 @@ app.post('/api/github/dispatch', async (req: Request, res: Response) => {
       return;
     }
 
-    const targetBranch = await resolveRepoDefaultBranch(builderRef.owner, builderRef.repo, d.builderBranch, token);
+    const { branch: targetBranch, commitSha } = await ensureBranchWithCommit(
+      builderRef.owner,
+      builderRef.repo,
+      d.builderBranch,
+      token,
+    );
+
+    const safePkg = sanitizePackageId(d.packageId);
+    const workflowYaml = generateUniversalWorkflowYaml({
+      ...DEFAULT_WORKFLOW_OPTIONS,
+      stackId: (d.stackId as StackId) || 'auto',
+      outputFormat: d.outputFormat,
+      buildMode: d.buildMode,
+      publishToRelease: d.publishRelease,
+      defaultAppName: d.appName,
+      defaultPackageId: safePkg,
+    });
 
     if (d.autoDeployWorkflow) {
-      const yaml = generateUniversalWorkflowYaml({
-        ...DEFAULT_WORKFLOW_OPTIONS,
-        stackId: (d.stackId as StackId) || 'auto',
-        outputFormat: d.outputFormat,
-        buildMode: d.buildMode,
-        publishToRelease: d.publishRelease,
-        defaultAppName: d.appName,
-        defaultPackageId: sanitizePackageId(d.packageId),
-      });
-      await upsertWorkflowFile(builderRef.owner, builderRef.repo, targetBranch, yaml, token);
-      await new Promise((resolve) => setTimeout(resolve, 2500));
+      const upsertRes = await upsertWorkflowFile(builderRef.owner, builderRef.repo, targetBranch, workflowYaml, token);
+      if (upsertRes.changed) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+      }
     }
 
+    const triggerInputs = {
+      source_repo: externalSource,
+      source_branch: externalSource ? d.sourceBranch || 'main' : d.sourceBranch || targetBranch,
+      stack_type: d.stackId || 'auto',
+      output_format: d.outputFormat,
+      build_mode: d.buildMode,
+      app_name: d.appName,
+      package_id: safePkg,
+      version_name: d.versionName,
+      version_code: String(d.versionCode),
+      publish_release: String(d.publishRelease),
+    };
+
+    const wfMeta = await findAndEnableWorkflow(builderRef.owner, builderRef.repo, token);
+    const dispatchTarget = wfMeta.id ? String(wfMeta.id) : 'universal-android-build.yml';
     const dispatchBody = JSON.stringify({
       ref: targetBranch,
-      inputs: {
-        source_repo: externalSource,
-        source_branch: d.sourceBranch || 'main',
-        stack_type: d.stackId || 'auto',
-        output_format: d.outputFormat,
-        build_mode: d.buildMode,
-        app_name: d.appName,
-        package_id: sanitizePackageId(d.packageId),
-        version_name: d.versionName,
-        version_code: String(d.versionCode),
-        publish_release: d.publishRelease,
-      },
+      inputs: triggerInputs,
     });
 
     // Retry dispatch when GitHub is still indexing a newly-committed workflow file
     let dispatchRes: globalThis.Response | null = null;
     let dispatchErrText = '';
-    const waitSteps = [2000, 3500, 5000];
+    const waitSteps = [1800, 3000];
     for (let attempt = 0; attempt <= waitSteps.length; attempt += 1) {
       dispatchRes = await githubFetch(
-        `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/actions/workflows/universal-android-build.yml/dispatches`,
+        `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/actions/workflows/${encodeURIComponent(dispatchTarget)}/dispatches`,
         token,
         {
           method: 'POST',
@@ -638,11 +832,33 @@ app.post('/api/github/dispatch', async (req: Request, res: Response) => {
     }
 
     if (!dispatchRes || (!dispatchRes.ok && dispatchRes.status !== 204)) {
+      const isTriggerError =
+        dispatchRes &&
+        ((dispatchRes.status === 422 && dispatchErrText.toLowerCase().includes('workflow_dispatch')) ||
+          dispatchRes.status === 404);
+      if (isTriggerError) {
+        const latestBase = await ensureBranchWithCommit(builderRef.owner, builderRef.repo, targetBranch, token);
+        const fallbackRun = await triggerLinkViaPushBranch(
+          builderRef.owner,
+          builderRef.repo,
+          latestBase.commitSha || commitSha,
+          workflowYaml,
+          triggerInputs,
+          d.appName,
+          token,
+        );
+        res.json({
+          ok: true,
+          builderRepo: `${builderRef.owner}/${builderRef.repo}`,
+          workflowRunId: fallbackRun.id ? String(fallbackRun.id) : undefined,
+          workflowRunUrl: fallbackRun.html_url,
+          status: fallbackRun.status === 'in_progress' ? 'building' : 'queued',
+        });
+        return;
+      }
+
       res.status(dispatchRes?.status || 500).json({
-        error:
-          dispatchErrText.toLowerCase().includes('workflow_dispatch')
-            ? `GitHub is still indexing the workflow on branch "${targetBranch}". Wait 5 seconds and tap Build again.`
-            : dispatchErrText || 'Failed to dispatch GitHub Actions workflow.',
+        error: dispatchErrText || `Failed to dispatch GitHub Actions workflow on ${builderRef.owner}/${builderRef.repo} (${targetBranch}).`,
       });
       return;
     }
@@ -651,8 +867,9 @@ app.post('/api/github/dispatch', async (req: Request, res: Response) => {
     await new Promise((resolve) => setTimeout(resolve, 1800));
     let latestRun: { id: number; html_url: string; status: string } | undefined;
     const runsRes = await githubFetch(
-      `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/actions/workflows/universal-android-build.yml/runs?per_page=3`,
+      `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/actions/workflows/universal-android-build.yml/runs?per_page=3&_t=${Date.now()}`,
       token,
+      { cache: 'no-store' },
     );
     if (runsRes.ok) {
       const runsData = (await runsRes.json()) as {
@@ -729,17 +946,13 @@ app.post('/api/github/upload-and-build', upload.single('archive'), async (req: R
       return;
     }
 
-    // Fetch base branch ref SHA
-    const baseRefRes = await githubFetch(
-      `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/git/ref/heads/${encodeURIComponent(d.builderBranch)}`,
+    // Resolve actual default branch (and auto-init empty repo if 0 commits)
+    const { commitSha: parentCommitSha } = await ensureBranchWithCommit(
+      builderRef.owner,
+      builderRef.repo,
+      d.builderBranch,
       token,
     );
-    if (!baseRefRes.ok) {
-      res.status(baseRefRes.status).json({ error: `Could not locate branch '${d.builderBranch}' in ${builderRef.owner}/${builderRef.repo}.` });
-      return;
-    }
-    const baseRefJson = (await baseRefRes.json()) as { object: { sha: string } };
-    const parentCommitSha = baseRefJson.object.sha;
 
     // Create blobs in small concurrent batches
     const treeEntries: Array<{ path: string; mode: '100644'; type: 'blob'; sha: string }> = [];
