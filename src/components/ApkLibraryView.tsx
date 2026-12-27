@@ -92,14 +92,14 @@ export function ApkLibraryView({
         );
       case 'building':
         return (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-700 dark:text-cyan-400">
             <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />
             Building
           </span>
         );
       case 'queued':
         return (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-400">
             <Clock className="w-3.5 h-3.5 shrink-0" />
             Queued
           </span>
@@ -122,11 +122,11 @@ export function ApkLibraryView({
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-12">
+    <div className="max-w-6xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6 pb-12">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
             APK Library
           </h2>
           <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
@@ -152,16 +152,16 @@ export function ApkLibraryView({
       </div>
 
       {/* Flat horizontal summary strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 border border-zinc-200 dark:border-zinc-800 rounded-xl surface-glass backdrop-blur-sm divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800">
+      <div className="grid grid-cols-2 sm:grid-cols-4 border border-zinc-200/80 dark:border-cyan-500/20 rounded-xl surface-glass divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/70 dark:divide-zinc-800/80 overflow-hidden">
         {[
           { label: 'Total Builds', value: counts.total },
           { label: 'Ready to Download', value: counts.ready },
           { label: 'In Progress', value: counts.active },
           { label: 'Play Store AAB', value: counts.playStore },
         ].map((stat) => (
-          <div key={stat.label} className="px-5 py-4">
-            <div className="text-xs text-zinc-500 dark:text-zinc-400">{stat.label}</div>
-            <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums mt-1">
+          <div key={stat.label} className="px-4 sm:px-5 py-4">
+            <div className="text-xs text-zinc-500 dark:text-zinc-300">{stat.label}</div>
+            <div className="text-2xl font-bold text-zinc-900 dark:text-cyan-300 font-mono tabular-nums mt-1">
               {stat.value}
             </div>
           </div>
@@ -170,7 +170,7 @@ export function ApkLibraryView({
 
       {/* Filter Toolbar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-lg self-start">
+        <div className="flex flex-wrap items-center gap-1 p-1 surface-input border border-zinc-200/80 dark:border-zinc-800 rounded-lg self-start">
           {STATUS_TABS.map((tab) => (
             <button
               key={tab.id}
@@ -178,8 +178,8 @@ export function ApkLibraryView({
               onClick={() => setStatusFilter(tab.id)}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 statusFilter === tab.id
-                  ? 'surface-glass backdrop-blur-sm text-zinc-900 dark:text-zinc-100 shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                  ? 'bg-cyan-400 text-zinc-950 font-semibold shadow-xs'
+                  : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               {tab.label}
@@ -187,22 +187,22 @@ export function ApkLibraryView({
           ))}
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <div className="relative flex-1 sm:w-64">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="relative flex-1 sm:w-64 min-w-0">
             <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="Search app, package, language..."
-              className="w-full h-9 pl-9 pr-3 text-xs surface-glass backdrop-blur-sm text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full h-9 pl-9 pr-3 text-xs surface-input text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
             />
           </div>
           <select
             aria-label="Filter by output format"
             value={formatFilter}
             onChange={(e) => setFormatFilter(e.target.value as 'all' | 'apk' | 'aab')}
-            className="h-9 px-3 text-xs surface-glass backdrop-blur-sm text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+            className="h-9 px-3 text-xs surface-input text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400 shrink-0"
           >
             <option value="all">All formats</option>
             <option value="apk">APK</option>
@@ -213,21 +213,21 @@ export function ApkLibraryView({
 
       {/* Table or Empty / Loading state */}
       {loading ? (
-        <div className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl divide-y divide-zinc-200 dark:divide-zinc-800">
+        <div className="surface-glass border border-zinc-200/80 dark:border-cyan-500/20 rounded-xl divide-y divide-zinc-200/70 dark:divide-zinc-800/80">
           {[1, 2, 3, 4].map((row) => (
             <div key={row} className="px-5 py-4 flex items-center justify-between animate-pulse">
               <div className="space-y-2 w-1/2">
-                <div className="h-4 bg-zinc-200 dark:bg-zinc-900 rounded w-1/3" />
-                <div className="h-3 bg-zinc-100 dark:bg-zinc-900/60 rounded w-1/2" />
+                <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-1/3" />
+                <div className="h-3 bg-zinc-100 dark:bg-zinc-800/60 rounded w-1/2" />
               </div>
-              <div className="h-4 bg-zinc-200 dark:bg-zinc-900 rounded w-20" />
+              <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-20" />
             </div>
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
-          <div className="py-10 px-6 w-full bg-black border-b border-zinc-800 flex items-center justify-center">
-            <div className="w-24 h-24 rounded-2xl overflow-hidden border border-amber-500/40 bg-black">
+        <div className="surface-glass border border-zinc-200/80 dark:border-cyan-500/20 rounded-xl overflow-hidden">
+          <div className="py-10 px-6 w-full bg-zinc-950/75 border-b border-cyan-500/20 flex items-center justify-center">
+            <div className="w-24 h-24 rounded-2xl overflow-hidden border border-cyan-400/50 bg-black">
               <img
                 src="/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg"
                 alt="HASEEB Studio logo"
@@ -236,11 +236,11 @@ export function ApkLibraryView({
               />
             </div>
           </div>
-          <div className="p-8 text-center">
+          <div className="p-6 sm:p-8 text-center">
             <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
               {builds.length === 0 ? 'Your APK Library is empty' : 'No matching builds found'}
             </h3>
-            <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1.5 max-w-md mx-auto">
+            <p className="text-sm text-zinc-600 dark:text-zinc-300 mt-1.5 max-w-md mx-auto">
               {builds.length === 0
                 ? 'Paste a GitHub repo link or upload a ZIP/folder from your device to create your first APK or Play Store AAB build.'
                 : 'Try adjusting your search query or clearing the status and format filters.'}
@@ -249,7 +249,7 @@ export function ApkLibraryView({
               <button
                 type="button"
                 onClick={onGoToNewBuild}
-                className="mt-5 px-5 py-2.5 text-sm font-semibold text-zinc-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors"
+                className="mt-5 px-5 py-2.5 text-sm font-bold text-zinc-950 bg-cyan-400 hover:bg-cyan-300 rounded-lg transition-colors"
               >
                 Create First Build
               </button>
@@ -257,11 +257,11 @@ export function ApkLibraryView({
           </div>
         </div>
       ) : (
-        <div className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+        <div className="surface-glass border border-zinc-200/80 dark:border-cyan-500/20 rounded-xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[760px]">
               <thead>
-                <tr className="border-b border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-500 dark:text-zinc-400 bg-zinc-50/70 dark:bg-[#09090B]/50">
+                <tr className="border-b border-zinc-200/80 dark:border-zinc-800 text-xs font-medium text-zinc-500 dark:text-zinc-400 surface-input">
                   <th className="py-3 px-5">Application</th>
                   <th className="py-3 px-4">Stack / Language</th>
                   <th className="py-3 px-4">Format</th>
@@ -320,7 +320,7 @@ export function ApkLibraryView({
                             target="_blank"
                             rel="noopener noreferrer"
                             title="Download APK/AAB"
-                            className="p-1.5 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 rounded-md transition-colors"
+                            className="p-1.5 text-cyan-700 dark:text-cyan-400 hover:bg-accent-soft rounded-md transition-colors"
                           >
                             <Download className="w-4 h-4" />
                           </a>

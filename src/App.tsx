@@ -255,7 +255,7 @@ function ForgeWorkspace() {
     return (
       <>
         <AmbientGoldBackground darkMode={darkMode} />
-        <div className="relative z-10 min-h-screen">
+        <div className="relative z-10 min-h-screen w-full max-w-full overflow-x-hidden">
           <SetupGateView
             githubToken={githubToken}
             githubUser={githubUser}
@@ -286,7 +286,7 @@ function ForgeWorkspace() {
     return (
       <>
         <AmbientGoldBackground darkMode={darkMode} />
-        <div className="relative z-10 min-h-screen">
+        <div className="relative z-10 min-h-screen w-full max-w-full overflow-x-hidden">
           <DevelopersPage
             mode="intro"
             onContinue={() => setLaunchStage('app')}
@@ -299,7 +299,7 @@ function ForgeWorkspace() {
   return (
     <>
       <AmbientGoldBackground darkMode={darkMode} />
-      <div className="relative z-10 min-h-screen flex bg-transparent text-zinc-900 dark:text-zinc-100">
+      <div className="relative z-10 min-h-screen w-full max-w-full overflow-x-hidden flex bg-transparent text-zinc-900 dark:text-zinc-100">
         <Sidebar
         activeView={activeView}
         onSelectView={setActiveView}
@@ -311,7 +311,7 @@ function ForgeWorkspace() {
         onOpenSetup={() => setLaunchStage('setup')}
       />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 w-full max-w-full">
         <TopBar
           activeView={activeView}
           darkMode={darkMode}
@@ -324,10 +324,10 @@ function ForgeWorkspace() {
           onGoToNewBuild={() => setActiveView('build')}
         />
 
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6">
+        <main className="flex-1 min-w-0 w-full max-w-full overflow-x-hidden px-3 sm:px-6 lg:px-8 py-5 sm:py-6">
           {globalError && (
-            <div className="max-w-6xl mx-auto mb-5 p-3.5 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg flex items-center justify-between gap-4">
-              <span>{globalError}</span>
+            <div className="max-w-6xl mx-auto mb-5 p-3.5 text-xs text-red-700 dark:text-red-300 bg-red-50/90 dark:bg-red-950/65 border border-red-200 dark:border-red-900 rounded-lg flex items-start justify-between gap-3 min-w-0 overflow-hidden">
+              <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{globalError}</span>
               <button
                 type="button"
                 onClick={() => setGlobalError('')}

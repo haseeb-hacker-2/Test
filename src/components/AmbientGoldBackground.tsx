@@ -14,7 +14,7 @@ interface Orb {
   alpha: number;
 }
 
-interface DustMote {
+interface Particle {
   x: number;
   y: number;
   vy: number;
@@ -22,6 +22,7 @@ interface DustMote {
   size: number;
   alpha: number;
   phase: number;
+  color: [number, number, number];
 }
 
 interface TapRipple {
@@ -30,7 +31,7 @@ interface TapRipple {
   radius: number;
   maxRadius: number;
   alpha: number;
-  hue: 'gold' | 'amber' | 'champagne';
+  hue: 'cyan' | 'indigo' | 'teal' | 'sky';
 }
 
 interface Spark {
@@ -45,10 +46,18 @@ interface Spark {
 }
 
 const RIPPLE_COLORS: Record<TapRipple['hue'], [number, number, number]> = {
-  gold: [251, 191, 36],
-  amber: [245, 158, 11],
-  champagne: [253, 224, 71],
+  cyan: [34, 211, 238],
+  indigo: [129, 140, 248],
+  teal: [45, 212, 191],
+  sky: [56, 189, 248],
 };
+
+const PARTICLE_COLORS: Array<[number, number, number]> = [
+  [34, 211, 238],
+  [99, 102, 241],
+  [45, 212, 191],
+  [56, 189, 248],
+];
 
 export function AmbientGoldBackground({ darkMode }: AmbientGoldBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -75,77 +84,98 @@ export function AmbientGoldBackground({ darkMode }: AmbientGoldBackgroundProps) 
     let pointerY = -999;
     let pointerGlow = 0;
     let rippleCycle = 0;
+    let lastTrailTime = 0;
 
-    const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
+    const applyCanvasSize = (w: number, h: number) => {
+      width = w;
+      height = h;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
-    resize();
+    applyCanvasSize(width, height);
 
-    // Smoothly drifting obsidian-gold ambient orbs
+    // Ignore small vertical-only resizes caused by mobile browser URL bar show/hide so scrolling never flickers or jumps
+    const onResize = () => {
+      const nextW = window.innerWidth;
+      const nextH = window.innerHeight;
+      if (Math.abs(nextW - width) < 4 && Math.abs(nextH - height) < 160) {
+        return;
+      }
+      applyCanvasSize(nextW, nextH);
+    };
+
+    // Bold, visibly moving aurora orbs (Electric Cyan, Ocean Blue, Indigo, Teal)
     const orbs: Orb[] = [
-      { x: width * 0.2, y: height * 0.22, vx: 0.24, vy: 0.16, radius: 280, color: [251, 191, 36], alpha: 0.16 },
-      { x: width * 0.78, y: height * 0.3, vx: -0.2, vy: 0.22, radius: 320, color: [217, 119, 6], alpha: 0.14 },
-      { x: width * 0.45, y: height * 0.78, vx: 0.18, vy: -0.19, radius: 300, color: [245, 158, 11], alpha: 0.13 },
-      { x: width * 0.82, y: height * 0.82, vx: -0.14, vy: -0.15, radius: 240, color: [253, 224, 71], alpha: 0.1 },
+      { x: width * 0.18, y: height * 0.22, vx: 0.42, vy: 0.26, radius: Math.max(220, width * 0.38), color: [34, 211, 238], alpha: 0.34 },
+      { x: width * 0.82, y: height * 0.28, vx: -0.34, vy: 0.36, radius: Math.max(240, width * 0.42), color: [99, 102, 241], alpha: 0.34 },
+      { x: width * 0.42, y: height * 0.78, vx: 0.32, vy: -0.28, radius: Math.max(230, width * 0.4), color: [20, 184, 166], alpha: 0.28 },
+      { x: width * 0.8, y: height * 0.8, vx: -0.26, vy: -0.24, radius: Math.max(200, width * 0.34), color: [59, 130, 246], alpha: 0.3 },
     ];
 
-    // Delicate drifting gold dust motes
-    const moteCount = Math.min(34, Math.max(18, Math.floor((width * height) / 38000)));
-    const motes: DustMote[] = Array.from({ length: moteCount }, () => ({
+    // Floating glowing particles
+    const particleCount = Math.min(48, Math.max(26, Math.floor((width * height) / 22000)));
+    const particles: Particle[] = Array.from({ length: particleCount }, (_, idx) => ({
       x: Math.random() * width,
       y: Math.random() * height,
-      vy: -(0.18 + Math.random() * 0.32),
-      vx: (Math.random() - 0.5) * 0.22,
-      size: 1 + Math.random() * 1.9,
-      alpha: 0.22 + Math.random() * 0.42,
+      vy: -(0.28 + Math.random() * 0.45),
+      vx: (Math.random() - 0.5) * 0.34,
+      size: 1.4 + Math.random() * 2.4,
+      alpha: 0.38 + Math.random() * 0.5,
       phase: Math.random() * Math.PI * 2,
+      color: PARTICLE_COLORS[idx % PARTICLE_COLORS.length],
     }));
 
     const ripples: TapRipple[] = [];
     const sparks: Spark[] = [];
 
-    const spawnTapBurst = (x: number, y: number) => {
-      const hues: TapRipple['hue'][] = ['gold', 'amber', 'champagne'];
+    const spawnTapBurst = (x: number, y: number, heavy = true) => {
+      const hues: TapRipple['hue'][] = ['cyan', 'indigo', 'teal', 'sky'];
       const hue = hues[rippleCycle % hues.length];
       rippleCycle += 1;
 
       ripples.push({
         x,
         y,
-        radius: 10,
-        maxRadius: Math.max(130, Math.min(width, height) * 0.24),
-        alpha: 0.88,
+        radius: heavy ? 12 : 8,
+        maxRadius: heavy ? Math.max(160, Math.min(width, height) * 0.34) : 110,
+        alpha: heavy ? 0.96 : 0.65,
         hue,
       });
 
-      const sparkPalette = ['#fbbf24', '#fcd34d', '#f59e0b', '#fef08a'];
-      const count = 10;
+      if (heavy) {
+        const secondaryHue = hues[rippleCycle % hues.length];
+        ripples.push({
+          x,
+          y,
+          radius: 4,
+          maxRadius: Math.max(105, Math.min(width, height) * 0.2),
+          alpha: 0.82,
+          hue: secondaryHue,
+        });
+      }
+
+      const sparkPalette = ['#22d3ee', '#67e8f9', '#818cf8', '#2dd4bf', '#38bdf8'];
+      const count = heavy ? 14 : 4;
       for (let i = 0; i < count; i += 1) {
-        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-        const speed = 1.4 + Math.random() * 2.8;
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+        const speed = (heavy ? 1.8 : 1.0) + Math.random() * (heavy ? 3.4 : 1.8);
         sparks.push({
           x,
           y,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           life: 0,
-          maxLife: 28 + Math.random() * 20,
-          size: 1.6 + Math.random() * 2.2,
+          maxLife: (heavy ? 30 : 20) + Math.random() * 18,
+          size: (heavy ? 2.0 : 1.4) + Math.random() * 2.3,
           color: sparkPalette[i % sparkPalette.length],
         });
       }
 
-      // Keep arrays bounded on rapid tapping
-      if (ripples.length > 10) ripples.shift();
-      if (sparks.length > 90) sparks.splice(0, sparks.length - 90);
+      if (ripples.length > 14) ripples.splice(0, ripples.length - 14);
+      if (sparks.length > 110) sparks.splice(0, sparks.length - 110);
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -153,21 +183,26 @@ export function AmbientGoldBackground({ darkMode }: AmbientGoldBackgroundProps) 
       pointerY = e.clientY;
       pointerGlow = 1;
       if (!prefersReduced) {
-        spawnTapBurst(e.clientX, e.clientY);
+        spawnTapBurst(e.clientX, e.clientY, true);
       }
     };
 
     const onPointerMove = (e: PointerEvent) => {
       pointerX = e.clientX;
       pointerY = e.clientY;
-      pointerGlow = Math.max(pointerGlow, 0.72);
+      pointerGlow = Math.max(pointerGlow, 0.85);
+      const now = performance.now();
+      if (!prefersReduced && e.buttons > 0 && now - lastTrailTime > 70) {
+        lastTrailTime = now;
+        spawnTapBurst(e.clientX, e.clientY, false);
+      }
     };
 
     const onPointerLeave = () => {
       pointerGlow = 0;
     };
 
-    window.addEventListener('resize', resize, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerleave', onPointerLeave, { passive: true });
@@ -176,41 +211,45 @@ export function AmbientGoldBackground({ darkMode }: AmbientGoldBackgroundProps) 
 
     const renderFrame = () => {
       const isDark = darkModeRef.current;
-      frameTick += 0.015;
+      frameTick += 0.018;
 
-      // Clear & paint base backdrop
-      ctx.fillStyle = isDark ? '#09090b' : '#fafaf9';
+      // Paint midnight ocean or frost sky base
+      ctx.fillStyle = isDark ? '#050816' : '#eef4fb';
       ctx.fillRect(0, 0, width, height);
 
-      // Subtle animated golden grid sheen
+      // Sweeping diagonal aurora gradient wave
+      const waveShift = Math.sin(frameTick * 0.55) * width * 0.22;
+      const aurora = ctx.createLinearGradient(
+        waveShift,
+        0,
+        width - waveShift,
+        height,
+      );
       if (isDark) {
-        const bgGrad = ctx.createRadialGradient(
-          width * (0.5 + Math.sin(frameTick * 0.45) * 0.14),
-          height * (0.18 + Math.cos(frameTick * 0.35) * 0.1),
-          20,
-          width * 0.5,
-          height * 0.5,
-          Math.max(width, height) * 0.85,
-        );
-        bgGrad.addColorStop(0, 'rgba(217, 119, 6, 0.14)');
-        bgGrad.addColorStop(0.48, 'rgba(24, 24, 27, 0.05)');
-        bgGrad.addColorStop(1, 'rgba(9, 9, 11, 0)');
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, width, height);
+        aurora.addColorStop(0, 'rgba(6, 182, 212, 0.18)');
+        aurora.addColorStop(0.5, 'rgba(79, 70, 229, 0.16)');
+        aurora.addColorStop(1, 'rgba(20, 184, 166, 0.14)');
+      } else {
+        aurora.addColorStop(0, 'rgba(6, 182, 212, 0.16)');
+        aurora.addColorStop(0.5, 'rgba(99, 102, 241, 0.14)');
+        aurora.addColorStop(1, 'rgba(20, 184, 166, 0.12)');
       }
+      ctx.fillStyle = aurora;
+      ctx.fillRect(0, 0, width, height);
 
-      // Draw drifting orbs
-      const orbBoost = isDark ? 1 : 0.62;
+      // Moving translucent orbs
+      const orbBoost = isDark ? 1 : 0.72;
       for (const orb of orbs) {
         if (!prefersReduced) {
           orb.x += orb.vx;
           orb.y += orb.vy;
-          if (orb.x < -80 || orb.x > width + 80) orb.vx *= -1;
-          if (orb.y < -80 || orb.y > height + 80) orb.vy *= -1;
+          if (orb.x < -60 || orb.x > width + 60) orb.vx *= -1;
+          if (orb.y < -60 || orb.y > height + 60) orb.vy *= -1;
         }
         const [r, g, b] = orb.color;
-        const grad = ctx.createRadialGradient(orb.x, orb.y, 10, orb.x, orb.y, orb.radius);
-        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${orb.alpha * orbBoost})`);
+        const grad = ctx.createRadialGradient(orb.x, orb.y, 12, orb.x, orb.y, orb.radius);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(orb.alpha * orbBoost).toFixed(3)})`);
+        grad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${(orb.alpha * orbBoost * 0.36).toFixed(3)})`);
         grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -218,36 +257,56 @@ export function AmbientGoldBackground({ darkMode }: AmbientGoldBackgroundProps) 
         ctx.fill();
       }
 
-      // Draw floating gold motes
-      for (const mote of motes) {
-        if (!prefersReduced) {
-          mote.y += mote.vy;
-          mote.x += mote.vx + Math.sin(frameTick * 1.4 + mote.phase) * 0.16;
-          if (mote.y < -8) {
-            mote.y = height + 8;
-            mote.x = Math.random() * width;
-          }
-          if (mote.x < -8) mote.x = width + 8;
-          if (mote.x > width + 8) mote.x = -8;
-        }
-        const twinkle = 0.65 + 0.35 * Math.sin(frameTick * 2.2 + mote.phase);
-        const alpha = mote.alpha * twinkle * (isDark ? 1 : 0.55);
-        ctx.fillStyle = isDark
-          ? `rgba(251, 191, 36, ${alpha.toFixed(3)})`
-          : `rgba(180, 83, 9, ${alpha.toFixed(3)})`;
+      // Subtle flowing sine ribbons so motion is unmistakably visible even through cards
+      ctx.save();
+      ctx.lineWidth = isDark ? 1.5 : 1.25;
+      const ribbonDefs = [
+        { yRatio: 0.28, amp: 34, freq: 0.0085, speed: 1.0, color: isDark ? 'rgba(34,211,238,0.22)' : 'rgba(8,145,178,0.2)' },
+        { yRatio: 0.56, amp: 42, freq: 0.007, speed: -0.8, color: isDark ? 'rgba(129,140,248,0.2)' : 'rgba(79,70,229,0.16)' },
+        { yRatio: 0.82, amp: 28, freq: 0.01, speed: 1.25, color: isDark ? 'rgba(45,212,191,0.18)' : 'rgba(13,148,136,0.16)' },
+      ];
+      for (const rb of ribbonDefs) {
+        ctx.strokeStyle = rb.color;
         ctx.beginPath();
-        ctx.arc(mote.x, mote.y, mote.size, 0, Math.PI * 2);
+        const baseY = height * rb.yRatio;
+        for (let x = 0; x <= width; x += 24) {
+          const y = baseY + Math.sin(x * rb.freq + frameTick * rb.speed) * rb.amp;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Floating glowing particles
+      for (const p of particles) {
+        if (!prefersReduced) {
+          p.y += p.vy;
+          p.x += p.vx + Math.sin(frameTick * 1.4 + p.phase) * 0.24;
+          if (p.y < -10) {
+            p.y = height + 10;
+            p.x = Math.random() * width;
+          }
+          if (p.x < -10) p.x = width + 10;
+          if (p.x > width + 10) p.x = -10;
+        }
+        const twinkle = 0.55 + 0.45 * Math.sin(frameTick * 2.4 + p.phase);
+        const alpha = p.alpha * twinkle * (isDark ? 0.95 : 0.6);
+        const [r, g, b] = p.color;
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Soft interactive cursor / touch glow following finger or mouse
+      // Interactive finger/cursor color glow
       if (pointerGlow > 0.01 && pointerX > -500) {
-        const glowRadius = 150;
+        const glowRadius = 175;
         const pGrad = ctx.createRadialGradient(pointerX, pointerY, 4, pointerX, pointerY, glowRadius);
-        const strength = pointerGlow * (isDark ? 0.32 : 0.2);
-        pGrad.addColorStop(0, `rgba(251, 191, 36, ${strength.toFixed(3)})`);
-        pGrad.addColorStop(0.45, `rgba(245, 158, 11, ${(strength * 0.42).toFixed(3)})`);
-        pGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        const strength = pointerGlow * (isDark ? 0.48 : 0.34);
+        pGrad.addColorStop(0, `rgba(34, 211, 238, ${strength.toFixed(3)})`);
+        pGrad.addColorStop(0.42, `rgba(99, 102, 241, ${(strength * 0.55).toFixed(3)})`);
+        pGrad.addColorStop(1, 'rgba(99, 102, 241, 0)');
         ctx.fillStyle = pGrad;
         ctx.beginPath();
         ctx.arc(pointerX, pointerY, glowRadius, 0, Math.PI * 2);
@@ -255,35 +314,35 @@ export function AmbientGoldBackground({ darkMode }: AmbientGoldBackgroundProps) 
         pointerGlow *= 0.94;
       }
 
-      // Draw expanding tap/click color ripples
+      // Expanding multi-color tap ripples
       for (let i = ripples.length - 1; i >= 0; i -= 1) {
         const rp = ripples[i];
-        rp.radius += 4.2 + (rp.maxRadius - rp.radius) * 0.065;
-        rp.alpha *= 0.93;
+        rp.radius += 4.6 + (rp.maxRadius - rp.radius) * 0.072;
+        rp.alpha *= 0.935;
 
-        if (rp.alpha < 0.025 || rp.radius >= rp.maxRadius) {
+        if (rp.alpha < 0.02 || rp.radius >= rp.maxRadius) {
           ripples.splice(i, 1);
           continue;
         }
 
         const [r, g, b] = RIPPLE_COLORS[rp.hue];
         const fillGrad = ctx.createRadialGradient(rp.x, rp.y, 0, rp.x, rp.y, rp.radius);
-        fillGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(rp.alpha * 0.26).toFixed(3)})`);
-        fillGrad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, ${(rp.alpha * 0.08).toFixed(3)})`);
+        fillGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(rp.alpha * 0.36).toFixed(3)})`);
+        fillGrad.addColorStop(0.68, `rgba(${r}, ${g}, ${b}, ${(rp.alpha * 0.14).toFixed(3)})`);
         fillGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
         ctx.fillStyle = fillGrad;
         ctx.beginPath();
         ctx.arc(rp.x, rp.y, rp.radius, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(rp.alpha * (isDark ? 0.72 : 0.55)).toFixed(3)})`;
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(rp.alpha * (isDark ? 0.9 : 0.72)).toFixed(3)})`;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.arc(rp.x, rp.y, rp.radius, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Draw burst sparks radiating from tap point
+      // Burst sparks radiating from tap
       for (let i = sparks.length - 1; i >= 0; i -= 1) {
         const sp = sparks[i];
         sp.life += 1;
@@ -296,7 +355,7 @@ export function AmbientGoldBackground({ darkMode }: AmbientGoldBackgroundProps) 
         sp.vx *= 0.94;
         sp.vy *= 0.94;
         const fade = 1 - sp.life / sp.maxLife;
-        ctx.globalAlpha = fade * (isDark ? 0.9 : 0.65);
+        ctx.globalAlpha = fade * (isDark ? 0.95 : 0.78);
         ctx.fillStyle = sp.color;
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, sp.size * (0.4 + 0.6 * fade), 0, Math.PI * 2);
@@ -313,7 +372,7 @@ export function AmbientGoldBackground({ darkMode }: AmbientGoldBackgroundProps) 
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerleave', onPointerLeave);
@@ -324,7 +383,7 @@ export function AmbientGoldBackground({ darkMode }: AmbientGoldBackgroundProps) 
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="fixed inset-0 z-0 pointer-events-none select-none"
+      className="fixed inset-0 w-full h-full z-0 pointer-events-none select-none"
     />
   );
 }

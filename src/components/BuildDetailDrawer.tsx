@@ -121,8 +121,8 @@ export function BuildDetailDrawer({
 
   const statusMeta = {
     draft: { label: 'Bundle Ready', icon: Clock, cls: 'text-zinc-600 dark:text-zinc-300' },
-    queued: { label: 'Queued', icon: Clock, cls: 'text-amber-700 dark:text-amber-400' },
-    building: { label: 'Building', icon: Loader2, cls: 'text-amber-700 dark:text-amber-400' },
+    queued: { label: 'Queued', icon: Clock, cls: 'text-indigo-700 dark:text-indigo-400' },
+    building: { label: 'Building', icon: Loader2, cls: 'text-cyan-700 dark:text-cyan-400' },
     success: { label: 'Ready', icon: CheckCircle2, cls: 'text-emerald-700 dark:text-emerald-400' },
     failed: { label: 'Failed', icon: XCircle, cls: 'text-red-700 dark:text-red-400' },
   }[build.status];
@@ -131,8 +131,8 @@ export function BuildDetailDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-zinc-950/45" onClick={onClose} aria-hidden="true" />
-      <div className="relative w-full max-w-xl bg-white dark:bg-[#111114] border-l border-zinc-200 dark:border-zinc-800 h-full flex flex-col shadow-2xl">
+      <div className="fixed inset-0 bg-zinc-950/60" onClick={onClose} aria-hidden="true" />
+      <div className="relative w-full max-w-xl bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-cyan-500/25 h-full flex flex-col shadow-2xl min-w-0">
         <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 truncate">{build.appName}</h2>
@@ -176,7 +176,7 @@ export function BuildDetailDrawer({
           </div>
 
           {errorMsg && (
-            <div className="p-3 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg">
+            <div className="p-3 text-xs text-red-700 dark:text-red-200 bg-red-50/90 dark:bg-red-950/70 border border-red-200 dark:border-red-900 rounded-lg break-words [overflow-wrap:anywhere]">
               {errorMsg}
             </div>
           )}
@@ -243,7 +243,7 @@ export function BuildDetailDrawer({
                 href={build.downloadUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-zinc-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-zinc-950 bg-cyan-400 hover:bg-cyan-300 rounded-lg transition-colors whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 Download Artifact
@@ -284,7 +284,7 @@ export function BuildDetailDrawer({
                       type="button"
                       onClick={() => handleLoadLogs(job.id)}
                       disabled={logsLoading}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 rounded-md transition-colors"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-cyan-700 dark:text-cyan-400 hover:bg-accent-soft rounded-md transition-colors"
                     >
                       <Terminal className="w-3.5 h-3.5" />
                       {logsLoading ? 'Loading...' : 'Load Logs'}

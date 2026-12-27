@@ -196,11 +196,11 @@ export function SetupGateView({
   };
 
   return (
-    <div className="min-h-screen w-full bg-transparent text-zinc-900 dark:text-zinc-100 flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-transparent text-zinc-900 dark:text-zinc-100 flex flex-col">
       {/* Clean top bar with prominent Close (X) button */}
-      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 surface-header backdrop-blur-sm shrink-0">
+      <header className="h-14 sm:h-16 px-4 sm:px-8 flex items-center justify-between border-b border-zinc-200/80 dark:border-cyan-500/20 surface-header shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-black border border-amber-500/40">
+          <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-black border border-cyan-400/50">
             <img
               src="/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg"
               alt="HASEEB logo"
@@ -218,20 +218,20 @@ export function SetupGateView({
           onClick={onClose}
           aria-label="Close setup and continue"
           title="Close setup"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-zinc-100/80 dark:bg-zinc-900/80 text-zinc-900 dark:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <X className="w-5 h-5" />
         </button>
       </header>
 
-      {/* Main Centered Luxury Studio Setup Card */}
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-2xl surface-glass border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-lg">
+      {/* Main Centered Studio Setup Card */}
+      <main className="flex-1 flex items-center justify-center p-3 sm:p-8 w-full min-w-0">
+        <div className="w-full max-w-2xl surface-glass border border-zinc-200/80 dark:border-cyan-500/25 rounded-2xl overflow-hidden shadow-lg min-w-0">
           {/* Emblem Hero Header */}
-          <div className="px-6 sm:px-8 pt-8 pb-6 bg-zinc-950 text-white border-b border-zinc-800 relative overflow-hidden">
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(212,161,56,0.16),_transparent_65%)] pointer-events-none" />
-            <div className="relative z-10 flex items-center gap-5">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border border-amber-500/40 bg-black shrink-0 shadow-lg">
+          <div className="px-5 sm:px-8 pt-7 pb-6 bg-zinc-950/75 text-white border-b border-cyan-500/20 relative overflow-hidden">
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(34,211,238,0.22),_rgba(99,102,241,0.12)_50%,_transparent_75%)] pointer-events-none" />
+            <div className="relative z-10 flex items-center gap-4 sm:gap-5">
+              <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border border-cyan-400/50 bg-black shrink-0 shadow-lg">
                 <img
                   src="/assets/aistudio/IMG-20261227-WA1761_d3992e73.jpg"
                   alt="HASEEB Studio emblem"
@@ -240,36 +240,36 @@ export function SetupGateView({
                 />
               </div>
               <div className="min-w-0">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+                <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white">
                   HASEEB Setup
                 </h1>
-                <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+                <p className="text-xs sm:text-sm text-zinc-300 mt-1">
                   Connect GitHub for direct cloud APK/AAB builds, or choose Offline ZIP Mode with zero token required.
                 </p>
-                <p className="text-[11px] font-mono text-amber-400/90 mt-1.5">
+                <p className="text-[11px] font-mono text-cyan-300 mt-1.5">
                   com.haseeb.studio · Android API 35
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="p-6 sm:p-8 space-y-6">
+          <div className="p-4 sm:p-8 space-y-6">
             {/* Mode Switcher */}
-            <div className="grid grid-cols-2 gap-1.5 p-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-xl">
+            <div className="grid grid-cols-2 gap-1.5 p-1 surface-input border border-zinc-300/80 dark:border-zinc-700/80 rounded-xl">
               <button
                 type="button"
                 onClick={() => {
                   setSetupMode('github');
                   setErrorDetail(null);
                 }}
-                className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-2 text-[11px] sm:text-xs font-semibold rounded-lg border transition-colors min-w-0 ${
                   setupMode === 'github'
-                    ? 'bg-white dark:bg-zinc-800 border-amber-500 text-zinc-950 dark:text-amber-300 shadow-xs'
-                    : 'border-transparent text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-900'
+                    ? 'bg-cyan-400 border-cyan-400 text-zinc-950 shadow-xs'
+                    : 'border-transparent text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70'
                 }`}
               >
-                <KeyRound className="w-3.5 h-3.5" />
-                Connect GitHub
+                <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Connect GitHub</span>
               </button>
               <button
                 type="button"
@@ -277,14 +277,14 @@ export function SetupGateView({
                   setSetupMode('offline');
                   setErrorDetail(null);
                 }}
-                className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-2 text-[11px] sm:text-xs font-semibold rounded-lg border transition-colors min-w-0 ${
                   setupMode === 'offline'
-                    ? 'bg-white dark:bg-zinc-800 border-amber-500 text-zinc-950 dark:text-amber-300 shadow-xs'
-                    : 'border-transparent text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-900'
+                    ? 'bg-cyan-400 border-cyan-400 text-zinc-950 shadow-xs'
+                    : 'border-transparent text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70'
                 }`}
               >
-                <FolderArchive className="w-3.5 h-3.5" />
-                Offline ZIP Mode
+                <FolderArchive className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Offline ZIP</span>
               </button>
             </div>
 
@@ -292,15 +292,15 @@ export function SetupGateView({
             {errorDetail && (
               <div
                 role="alert"
-                className="p-4 rounded-xl border border-red-300 dark:border-red-900/80 bg-red-50 dark:bg-red-950/45 space-y-1.5"
+                className="w-full min-w-0 overflow-hidden p-4 rounded-xl border border-red-300 dark:border-red-900/80 bg-red-50/90 dark:bg-red-950/70 space-y-1.5"
               >
-                <div className="flex items-start gap-2.5 text-red-800 dark:text-red-300">
+                <div className="flex items-start gap-2.5 text-red-800 dark:text-red-200 min-w-0">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div className="min-w-0 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="text-sm font-semibold">{errorDetail.title}</div>
-                    <p className="text-xs leading-relaxed break-words">{errorDetail.message}</p>
+                    <p className="text-xs leading-relaxed break-words [overflow-wrap:anywhere]">{errorDetail.message}</p>
                     {errorDetail.hint && (
-                      <p className="text-xs text-red-700/90 dark:text-red-200/80 pt-1">
+                      <p className="text-xs text-red-700/90 dark:text-red-200/85 pt-1 break-words [overflow-wrap:anywhere]">
                         Fix: {errorDetail.hint}
                       </p>
                     )}
@@ -313,10 +313,10 @@ export function SetupGateView({
             {successMsg && (
               <div
                 role="status"
-                className="p-3.5 rounded-xl border border-emerald-300 dark:border-emerald-900/80 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 flex items-start gap-2.5 text-xs"
+                className="w-full min-w-0 overflow-hidden p-3.5 rounded-xl border border-emerald-300 dark:border-emerald-900/80 bg-emerald-50/90 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5 text-xs"
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{successMsg}</span>
+                <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{successMsg}</span>
               </div>
             )}
 
@@ -335,27 +335,27 @@ export function SetupGateView({
                       href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=HASEEB"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs font-medium text-amber-700 dark:text-amber-400 hover:underline whitespace-nowrap"
+                      className="text-xs font-medium text-cyan-700 dark:text-cyan-400 hover:underline whitespace-nowrap shrink-0"
                     >
-                      Generate Classic Token
+                      Get Token
                     </a>
                   </div>
 
                   {githubUser ? (
-                    <div className="flex items-center justify-between gap-3 px-4 py-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl">
+                    <div className="flex items-center justify-between gap-3 px-4 py-3 surface-input border border-zinc-200 dark:border-zinc-700 rounded-xl">
                       <div className="flex items-center gap-3 min-w-0">
                         <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                         <span className="text-sm font-medium text-zinc-900 dark:text-white truncate">
                           @{githubUser.login}
                         </span>
                       </div>
-                      <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
-                        {githubRepos.length} repos loaded
+                      <span className="text-xs font-mono text-zinc-500 dark:text-zinc-300 whitespace-nowrap">
+                        {githubRepos.length} repos
                       </span>
                     </div>
                   ) : (
                     <div className="flex flex-col sm:flex-row gap-2.5">
-                      <div className="relative flex-1">
+                      <div className="relative flex-1 min-w-0">
                         <input
                           id="setup-token"
                           type={showToken ? 'text' : 'password'}
@@ -363,7 +363,7 @@ export function SetupGateView({
                           onChange={(e) => setTokenInput(e.target.value)}
                           placeholder="ghp_... or github_pat_..."
                           autoComplete="off"
-                          className="w-full h-11 pl-3.5 pr-10 text-sm font-mono bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white border border-zinc-300 dark:border-zinc-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          className="w-full h-11 pl-3.5 pr-10 text-sm font-mono surface-input text-zinc-900 dark:text-white border border-zinc-300 dark:border-zinc-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-400"
                         />
                         <button
                           type="button"
@@ -378,7 +378,7 @@ export function SetupGateView({
                         type="button"
                         onClick={() => void handleVerifyToken()}
                         disabled={verifying}
-                        className="inline-flex items-center justify-center gap-2 px-5 h-11 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-700 dark:hover:bg-zinc-600 border border-zinc-800 dark:border-zinc-500 rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                        className="inline-flex items-center justify-center gap-2 px-5 h-11 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
                       >
                         {verifying ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                         Test Token
@@ -386,8 +386,8 @@ export function SetupGateView({
                     </div>
                   )}
 
-                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                    <Shield className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-300">
+                    <Shield className="w-3.5 h-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
                     <span>Stored in session memory only · Works directly on Android APK & Web</span>
                   </div>
                 </div>
@@ -398,7 +398,7 @@ export function SetupGateView({
                     htmlFor="setup-builder-repo"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200"
                   >
-                    <GitBranch className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <GitBranch className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                     02. Builder Repository (owner/repo)
                   </label>
 
@@ -413,7 +413,7 @@ export function SetupGateView({
                           setBranch(found.defaultBranch || 'main');
                         }
                       }}
-                      className="w-full h-10 px-3 text-xs font-mono bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="w-full h-10 px-3 text-xs font-mono surface-input text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-400"
                     >
                       <option value="">Pick from your repositories...</option>
                       {githubRepos.map((r) => (
@@ -431,7 +431,7 @@ export function SetupGateView({
                       value={builderRepo}
                       onChange={(e) => setBuilderRepo(e.target.value)}
                       placeholder="haseeb-hacker-2/Test"
-                      className="sm:col-span-8 h-11 px-3.5 text-sm font-mono bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="sm:col-span-8 h-11 px-3.5 text-sm font-mono surface-input text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-400"
                     />
                     <input
                       type="text"
@@ -439,7 +439,7 @@ export function SetupGateView({
                       onChange={(e) => setBranch(e.target.value)}
                       placeholder="main"
                       aria-label="Default branch"
-                      className="sm:col-span-4 h-11 px-3.5 text-sm font-mono bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="sm:col-span-4 h-11 px-3.5 text-sm font-mono surface-input text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-400"
                     />
                   </div>
 
@@ -450,13 +450,13 @@ export function SetupGateView({
                       onChange={(e) => setNewRepoName(e.target.value)}
                       placeholder="haseeb-studio-builder"
                       aria-label="New builder repository name"
-                      className="w-48 h-9 px-3 text-xs font-mono bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg"
+                      className="flex-1 min-w-[160px] max-w-full sm:flex-none sm:w-48 h-9 px-3 text-xs font-mono surface-input text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg"
                     />
                     <button
                       type="button"
                       onClick={() => void handleQuickCreateRepo()}
                       disabled={creatingRepo}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-amber-800 dark:text-amber-300 border border-amber-500/40 hover:bg-amber-500/10 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-cyan-800 dark:text-cyan-300 border border-cyan-400/45 hover:bg-accent-soft rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
                     >
                       {creatingRepo ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                       Auto-Create & Install Workflow
@@ -465,14 +465,14 @@ export function SetupGateView({
                 </div>
               </div>
             ) : (
-              <div className="p-5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5 text-sm">
+              <div className="p-4 sm:p-5 rounded-xl surface-input border border-zinc-200 dark:border-zinc-800 space-y-2.5 text-sm">
                 <h3 className="font-semibold text-zinc-900 dark:text-white">
                   Build without a GitHub Token
                 </h3>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
                   You can use HASEEB right away without entering any token. Inspect any project link or ZIP/folder, auto-detect all 14 coding languages, customize the universal workflow YAML, and download a Ready-to-Build Bundle ZIP to upload on GitHub manually.
                 </p>
-                <p className="text-xs text-amber-700 dark:text-amber-400">
+                <p className="text-xs text-cyan-700 dark:text-cyan-400">
                   You can connect your GitHub token anytime later from GitHub Setup.
                 </p>
               </div>
@@ -484,7 +484,7 @@ export function SetupGateView({
                 <span className="block text-xs font-semibold text-zinc-800 dark:text-zinc-200 mb-1.5">
                   Default Output Package
                 </span>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg">
+                <div className="grid grid-cols-3 gap-1 p-1 surface-input border border-zinc-200 dark:border-zinc-800 rounded-lg">
                   {(
                     [
                       { id: 'apk', label: 'APK' },
@@ -498,8 +498,8 @@ export function SetupGateView({
                       onClick={() => setOutputFormat(opt.id)}
                       className={`py-1.5 text-xs font-semibold rounded-md transition-colors ${
                         outputFormat === opt.id
-                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-amber-300 shadow-xs'
-                          : 'text-zinc-500 dark:text-zinc-400'
+                          ? 'bg-cyan-400 text-zinc-950 shadow-xs'
+                          : 'text-zinc-600 dark:text-zinc-300'
                       }`}
                     >
                       {opt.label}
@@ -512,14 +512,14 @@ export function SetupGateView({
                 <span className="block text-xs font-semibold text-zinc-800 dark:text-zinc-200 mb-1.5">
                   Build Configuration
                 </span>
-                <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg">
+                <div className="grid grid-cols-2 gap-1 p-1 surface-input border border-zinc-200 dark:border-zinc-800 rounded-lg">
                   <button
                     type="button"
                     onClick={() => setBuildMode('debug')}
                     className={`py-1.5 text-xs font-semibold rounded-md transition-colors ${
                       buildMode === 'debug'
-                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-amber-300 shadow-xs'
-                        : 'text-zinc-500 dark:text-zinc-400'
+                        ? 'bg-cyan-400 text-zinc-950 shadow-xs'
+                        : 'text-zinc-600 dark:text-zinc-300'
                     }`}
                   >
                     Debug
@@ -529,8 +529,8 @@ export function SetupGateView({
                     onClick={() => setBuildMode('release')}
                     className={`py-1.5 text-xs font-semibold rounded-md transition-colors ${
                       buildMode === 'release'
-                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-amber-300 shadow-xs'
-                        : 'text-zinc-500 dark:text-zinc-400'
+                        ? 'bg-cyan-400 text-zinc-950 shadow-xs'
+                        : 'text-zinc-600 dark:text-zinc-300'
                     }`}
                   >
                     Release
@@ -539,22 +539,22 @@ export function SetupGateView({
               </div>
             </div>
 
-            <label className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-400 cursor-pointer">
+            <label className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={publishToReleases}
                 onChange={(e) => setPublishToReleases(e.target.checked)}
-                className="mt-0.5 accent-amber-500"
+                className="mt-0.5 accent-cyan-400 shrink-0"
               />
               <span>Publish APKs & AABs to GitHub Releases for permanent download links.</span>
             </label>
 
             {/* Primary Actions */}
-            <div className="pt-5 border-t border-zinc-200 dark:border-zinc-800 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
+            <div className="pt-5 border-t border-zinc-200/80 dark:border-zinc-800/80 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-600 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl transition-colors whitespace-nowrap"
+                className="px-4 py-2.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200 surface-input border border-zinc-300 dark:border-zinc-600 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-xl transition-colors whitespace-nowrap"
               >
                 Skip setup for now
               </button>
@@ -562,7 +562,7 @@ export function SetupGateView({
                 type="button"
                 onClick={() => void handleFinishSetup()}
                 disabled={saving}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold text-black bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap disabled:opacity-60 shadow-sm"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold text-zinc-950 bg-cyan-400 hover:bg-cyan-300 rounded-xl transition-colors whitespace-nowrap disabled:opacity-60 shadow-sm"
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                 {setupMode === 'offline' ? 'Continue in Offline Mode' : 'Save Setup & Continue'}

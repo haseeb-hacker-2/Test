@@ -405,14 +405,14 @@ export function NewBuildView({
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-12">
+    <div className="max-w-6xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6 pb-12">
       {/* Intro heading + quick stats row */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 text-balance">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 text-balance">
             Build Android APK or Play Store AAB
           </h2>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1 max-w-2xl">
+          <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 mt-1 max-w-2xl">
             Paste any GitHub link or pick source files from your phone or PC. HASEEB detects the coding language automatically and runs a fast universal GitHub Actions workflow.
           </p>
         </div>
@@ -428,12 +428,12 @@ export function NewBuildView({
       {feedback && (
         <div
           role="status"
-          className={`p-3.5 rounded-lg border text-sm flex items-start gap-2.5 ${
+          className={`w-full min-w-0 max-w-full overflow-hidden p-3.5 rounded-xl border text-xs sm:text-sm flex items-start gap-2.5 ${
             feedback.type === 'error'
-              ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 text-red-800 dark:text-red-300'
+              ? 'bg-red-50/90 dark:bg-red-950/70 border-red-200 dark:border-red-900 text-red-800 dark:text-red-200'
               : feedback.type === 'success'
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300'
-                : 'bg-zinc-100 dark:bg-zinc-900/70 border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200'
+                ? 'bg-emerald-50/90 dark:bg-emerald-950/70 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-200'
+                : 'surface-glass border-cyan-400/30 text-zinc-800 dark:text-zinc-100'
           }`}
         >
           {feedback.type === 'error' ? (
@@ -441,15 +441,15 @@ export function NewBuildView({
           ) : (
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
           )}
-          <span>{feedback.message}</span>
+          <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{feedback.message}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-start min-w-0">
         {/* Main left column */}
-        <div className="xl:col-span-8 space-y-6">
+        <div className="xl:col-span-8 space-y-5 sm:space-y-6 min-w-0">
           {/* Step 1: Source Input Card */}
-          <section className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-5">
+          <section className="surface-glass border border-zinc-200/80 dark:border-cyan-500/20 rounded-xl p-4 sm:p-6 space-y-5 min-w-0 overflow-hidden">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -461,30 +461,30 @@ export function NewBuildView({
               </div>
 
               {/* Segmented interactive source control */}
-              <div className="inline-flex p-1 bg-zinc-100 dark:bg-zinc-900 rounded-lg self-start sm:self-auto">
+              <div className="grid grid-cols-2 sm:inline-flex p-1 surface-input border border-zinc-200/80 dark:border-zinc-800 rounded-lg w-full sm:w-auto min-w-0">
                 <button
                   type="button"
                   onClick={() => setSourceType('link')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-[11px] sm:text-xs font-medium rounded-md transition-colors min-w-0 ${
                     sourceType === 'link'
-                      ? 'surface-glass backdrop-blur-sm text-zinc-900 dark:text-zinc-100 shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      ? 'bg-cyan-400 text-zinc-950 font-semibold shadow-xs'
+                      : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
                   }`}
                 >
-                  <Link2 className="w-3.5 h-3.5" />
-                  Paste Repo Link
+                  <Link2 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Repo Link</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setSourceType('upload')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-[11px] sm:text-xs font-medium rounded-md transition-colors min-w-0 ${
                     sourceType === 'upload'
-                      ? 'surface-glass backdrop-blur-sm text-zinc-900 dark:text-zinc-100 shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      ? 'bg-cyan-400 text-zinc-950 font-semibold shadow-xs'
+                      : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
                   }`}
                 >
-                  <Upload className="w-3.5 h-3.5" />
-                  Upload ZIP / Folder
+                  <Upload className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">ZIP / Folder</span>
                 </button>
               </div>
             </div>
@@ -505,7 +505,7 @@ export function NewBuildView({
                       value={repoUrl}
                       onChange={(e) => setRepoUrl(e.target.value)}
                       placeholder="https://github.com/username/my-app"
-                      className="w-full h-11 px-3.5 text-sm font-mono bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="w-full h-11 px-3.5 text-sm font-mono surface-input text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
                     />
                   </div>
                   <div className="sm:col-span-3">
@@ -521,7 +521,7 @@ export function NewBuildView({
                       value={branch}
                       onChange={(e) => setBranch(e.target.value)}
                       placeholder="main"
-                      className="w-full h-11 px-3.5 text-sm font-mono bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="w-full h-11 px-3.5 text-sm font-mono surface-input text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
                     />
                   </div>
                 </div>
@@ -531,7 +531,7 @@ export function NewBuildView({
                     type="button"
                     onClick={handleAutoDetectLink}
                     disabled={detecting}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-zinc-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-zinc-950 bg-cyan-400 hover:bg-cyan-300 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
                   >
                     {detecting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanSearch className="w-4 h-4" />}
                     {detecting ? 'Scanning repository...' : 'Auto Detect Code'}
@@ -548,7 +548,7 @@ export function NewBuildView({
                           setBranch(found.defaultBranch);
                         }
                       }}
-                      className="h-10 px-3 text-xs font-medium bg-zinc-50 dark:bg-[#09090B] text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 rounded-lg max-w-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="h-10 px-3 text-xs font-medium surface-input text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg w-full sm:w-auto sm:max-w-xs focus:outline-none focus:ring-2 focus:ring-cyan-400"
                     >
                       <option value="">Or pick from your GitHub repos...</option>
                       {githubRepos.map((r) => (
@@ -574,10 +574,10 @@ export function NewBuildView({
                     const file = e.dataTransfer.files?.[0];
                     if (file) void handleZipFile(file);
                   }}
-                  className={`border-2 border-dashed rounded-xl p-6 sm:p-8 text-center transition-colors ${
+                  className={`border-2 border-dashed rounded-xl p-5 sm:p-8 text-center transition-colors ${
                     dragActive
-                      ? 'border-amber-500 bg-amber-500/10 dark:bg-amber-500/10'
-                      : 'border-zinc-300 dark:border-zinc-700 bg-zinc-50/60 dark:bg-[#09090B]/50'
+                      ? 'border-cyan-400 bg-accent-soft'
+                      : 'border-zinc-300 dark:border-zinc-700 surface-input'
                   }`}
                 >
                   <input
@@ -601,14 +601,14 @@ export function NewBuildView({
                     }}
                   />
 
-                  <div className="w-11 h-11 mx-auto mb-3 rounded-lg surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-amber-700 dark:text-amber-400">
+                  <div className="w-11 h-11 mx-auto mb-3 rounded-lg surface-glass border border-zinc-200 dark:border-cyan-500/30 flex items-center justify-center text-cyan-700 dark:text-cyan-400">
                     {inspectingLocal ? <Loader2 className="w-5 h-5 animate-spin" /> : <Archive className="w-5 h-5" />}
                   </div>
 
-                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100 break-words">
                     {archive ? archive.sourceLabel : 'Drop a project ZIP or choose source files'}
                   </p>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-md mx-auto">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-300 mt-1 max-w-md mx-auto">
                     {archive
                       ? `${archive.fileCount} source files · ${formatBytes(archive.totalBytes)} clean archive (${archive.skippedCount} cache/build files skipped)`
                       : 'Works on both Mobile (.zip) and PC (folder or .zip). Heavy folders like node_modules, .gradle, and .git are skipped automatically for fast uploads.'}
@@ -619,7 +619,7 @@ export function NewBuildView({
                       type="button"
                       onClick={() => zipInputRef.current?.click()}
                       disabled={inspectingLocal}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-zinc-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-zinc-950 bg-cyan-400 hover:bg-cyan-300 rounded-lg transition-colors whitespace-nowrap"
                     >
                       <Upload className="w-4 h-4" />
                       Select ZIP Archive
@@ -628,7 +628,7 @@ export function NewBuildView({
                       type="button"
                       onClick={() => folderInputRef.current?.click()}
                       disabled={inspectingLocal}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 surface-glass border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors whitespace-nowrap"
                     >
                       <FolderOpen className="w-4 h-4" />
                       Select Project Folder
@@ -663,7 +663,7 @@ export function NewBuildView({
                   </p>
                 )}
                 {detection.warning && (
-                  <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-lg px-3 py-2">
+                  <p className="text-xs text-cyan-900 dark:text-cyan-200 bg-accent-soft border border-accent-soft rounded-lg px-3 py-2 break-words">
                     {detection.warning}
                   </p>
                 )}
@@ -672,13 +672,13 @@ export function NewBuildView({
           </section>
 
           {/* Step 2: Language / Stack Type Selection (Auto + All 14 Stacks) */}
-          <section className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-4">
+          <section className="surface-glass border border-zinc-200/80 dark:border-cyan-500/20 rounded-xl p-4 sm:p-6 space-y-4 min-w-0 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
                   2. Project Type & Coding Language
                 </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                <p className="text-xs text-zinc-500 dark:text-zinc-300 mt-0.5">
                   Keep Auto selected so GitHub Actions detects any language automatically, or pick a specific stack.
                 </p>
               </div>
@@ -687,8 +687,8 @@ export function NewBuildView({
                 onClick={() => setSelectedStack('auto')}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 border ${
                   selectedStack === 'auto'
-                    ? 'bg-amber-400 text-zinc-950 border-amber-400'
-                    : 'bg-zinc-50 dark:bg-[#09090B] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                    ? 'bg-cyan-400 text-zinc-950 border-cyan-400'
+                    : 'surface-input text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -705,12 +705,12 @@ export function NewBuildView({
                     key={stack.id}
                     type="button"
                     onClick={() => setSelectedStack(stack.id)}
-                    className={`text-left p-3 rounded-lg border transition-colors ${
+                    className={`text-left p-3 rounded-lg border transition-colors min-w-0 ${
                       isSelected
-                        ? 'border-amber-400 bg-gold-soft'
+                        ? 'border-cyan-400 bg-accent-soft'
                         : isAutoMatched
-                          ? 'border-gold-soft bg-gold-soft'
-                          : 'border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                          ? 'border-accent-soft bg-accent-soft'
+                          : 'border-zinc-200/80 dark:border-zinc-700/80 surface-input hover:border-cyan-400/50'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -732,23 +732,23 @@ export function NewBuildView({
         </div>
 
         {/* Right column: Play Store Identity, Output Format & Action Panel */}
-        <aside className="xl:col-span-4 space-y-6">
-          <section className="surface-glass backdrop-blur-sm border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 space-y-5">
+        <aside className="xl:col-span-4 space-y-5 sm:space-y-6 min-w-0 w-full">
+          <section className="surface-glass border border-zinc-200/80 dark:border-cyan-500/20 rounded-xl p-4 sm:p-6 space-y-5 min-w-0 overflow-hidden">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
                 3. Output & Play Store Identity
               </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              <p className="text-xs text-zinc-500 dark:text-zinc-300 mt-0.5">
                 AAB is required for Google Play Store uploads. APK installs directly on Android devices.
               </p>
             </div>
 
             {/* Output format segmented buttons */}
             <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1.5">
                 Output Package Format
               </label>
-              <div className="grid grid-cols-3 gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-lg">
+              <div className="grid grid-cols-3 gap-1 p-1 surface-input border border-zinc-200/80 dark:border-zinc-800 rounded-lg">
                 {(
                   [
                     { id: 'apk', label: 'APK' },
@@ -760,10 +760,10 @@ export function NewBuildView({
                     key={item.id}
                     type="button"
                     onClick={() => setOutputFormat(item.id)}
-                    className={`py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                    className={`py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap min-w-0 ${
                       outputFormat === item.id
-                        ? 'bg-white dark:bg-[#111114] text-zinc-900 dark:text-zinc-100 shadow-xs'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                        ? 'bg-cyan-400 text-zinc-950 shadow-xs'
+                        : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
                     }`}
                   >
                     {item.label}
@@ -774,38 +774,38 @@ export function NewBuildView({
 
             {/* Build mode */}
             <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1.5">
                 Build Mode
               </label>
-              <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-lg">
+              <div className="grid grid-cols-2 gap-1 p-1 surface-input border border-zinc-200/80 dark:border-zinc-800 rounded-lg">
                 <button
                   type="button"
                   onClick={() => setBuildMode('debug')}
-                  className={`py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                  className={`py-2 px-1.5 text-[11px] sm:text-xs font-semibold rounded-md transition-colors min-w-0 truncate ${
                     buildMode === 'debug'
-                      ? 'bg-white dark:bg-[#111114] text-zinc-900 dark:text-zinc-100 shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400'
+                      ? 'bg-cyan-400 text-zinc-950 shadow-xs'
+                      : 'text-zinc-600 dark:text-zinc-300'
                   }`}
                 >
-                  Debug (Fast Test)
+                  Debug (Test)
                 </button>
                 <button
                   type="button"
                   onClick={() => setBuildMode('release')}
-                  className={`py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                  className={`py-2 px-1.5 text-[11px] sm:text-xs font-semibold rounded-md transition-colors min-w-0 truncate ${
                     buildMode === 'release'
-                      ? 'bg-white dark:bg-[#111114] text-zinc-900 dark:text-zinc-100 shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400'
+                      ? 'bg-cyan-400 text-zinc-950 shadow-xs'
+                      : 'text-zinc-600 dark:text-zinc-300'
                   }`}
                 >
-                  Release (Play Store)
+                  Release (Store)
                 </button>
               </div>
             </div>
 
             <div className="space-y-3.5">
               <div>
-                <label htmlFor="app-name-input" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                <label htmlFor="app-name-input" className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                   App Name
                 </label>
                 <input
@@ -814,12 +814,12 @@ export function NewBuildView({
                   value={appName}
                   onChange={(e) => setAppName(e.target.value)}
                   placeholder="My Android App"
-                  className="w-full h-10 px-3 text-sm bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full h-10 px-3 text-sm surface-input text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
                 />
               </div>
 
               <div>
-                <label htmlFor="package-id-input" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                <label htmlFor="package-id-input" className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                   Package ID (applicationId)
                 </label>
                 <input
@@ -828,13 +828,13 @@ export function NewBuildView({
                   value={packageId}
                   onChange={(e) => setPackageId(e.target.value)}
                   placeholder="com.yourname.myapp"
-                  className="w-full h-10 px-3 text-sm font-mono bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full h-10 px-3 text-sm font-mono surface-input text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="version-name-input" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                <div className="min-w-0">
+                  <label htmlFor="version-name-input" className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                     Version Name
                   </label>
                   <input
@@ -843,11 +843,11 @@ export function NewBuildView({
                     value={versionName}
                     onChange={(e) => setVersionName(e.target.value)}
                     placeholder="1.0.0"
-                    className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full h-10 px-3 text-sm font-mono tabular-nums surface-input text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
                   />
                 </div>
-                <div>
-                  <label htmlFor="version-code-input" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                <div className="min-w-0">
+                  <label htmlFor="version-code-input" className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                     Version Code
                   </label>
                   <input
@@ -856,13 +856,13 @@ export function NewBuildView({
                     min={1}
                     value={versionCode}
                     onChange={(e) => setVersionCode(Math.max(1, Number(e.target.value) || 1))}
-                    className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full h-10 px-3 text-sm font-mono tabular-nums surface-input text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="builder-repo-input" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                <label htmlFor="builder-repo-input" className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                   Builder Repository (for GitHub Actions)
                 </label>
                 <input
@@ -871,16 +871,16 @@ export function NewBuildView({
                   value={builderRepo}
                   onChange={(e) => setBuilderRepo(e.target.value)}
                   placeholder="username/haseeb-studio-builder"
-                  className="w-full h-10 px-3 text-sm font-mono bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full h-10 px-3 text-sm font-mono surface-input text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
                 />
               </div>
 
-              <label className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-400 cursor-pointer pt-1">
+              <label className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={publishRelease}
                   onChange={(e) => setPublishRelease(e.target.checked)}
-                  className="mt-0.5 accent-amber-500"
+                  className="mt-0.5 accent-cyan-400 shrink-0"
                 />
                 <span>
                   Publish to GitHub Releases for permanent APK Library download links (no 90-day expiry).
@@ -888,7 +888,7 @@ export function NewBuildView({
               </label>
 
               <div>
-                <label htmlFor="build-notes-input" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                <label htmlFor="build-notes-input" className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                   Notes (optional)
                 </label>
                 <textarea
@@ -897,17 +897,17 @@ export function NewBuildView({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Release notes for this build..."
-                  className="w-full px-3 py-2 text-xs bg-zinc-50 dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none"
+                  className="w-full px-3 py-2 text-xs surface-input text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400 resize-none"
                 />
               </div>
             </div>
 
-            <div className="pt-2 space-y-2.5 border-t border-zinc-200 dark:border-zinc-800">
+            <div className="pt-2 space-y-2.5 border-t border-zinc-200/80 dark:border-zinc-800/80">
               <button
                 type="button"
                 onClick={handleStartGitHubBuild}
                 disabled={submitting}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-zinc-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors disabled:opacity-60"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold text-zinc-950 bg-cyan-400 hover:bg-cyan-300 rounded-lg transition-colors disabled:opacity-60"
               >
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
                 {submitting ? 'Starting GitHub Build...' : 'Build via GitHub Actions'}
@@ -917,7 +917,7 @@ export function NewBuildView({
                 type="button"
                 onClick={handleDownloadBundle}
                 disabled={downloadingBundle}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 rounded-lg transition-colors disabled:opacity-60"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 surface-input hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg transition-colors disabled:opacity-60"
               >
                 {downloadingBundle ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
                 Download Ready-to-Build Bundle ZIP
@@ -927,7 +927,7 @@ export function NewBuildView({
                 <button
                   type="button"
                   onClick={() => onNavigate('github')}
-                  className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-400 hover:underline"
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium text-cyan-700 dark:text-cyan-400 hover:underline"
                 >
                   Connect GitHub token for one-click cloud builds
                   <ArrowRight className="w-3.5 h-3.5" />

@@ -44,21 +44,35 @@ function makeDirectHeaders(token: string, isJson = true): Record<string, string>
 }
 
 function explainGitHubStatus(status: number, rawMessage?: string, context = 'GitHub request'): string {
-  const clean = (rawMessage || '').trim();
+  let clean = (rawMessage || '').trim();
+  if (clean.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(clean) as { message?: string };
+      if (parsed.message) clean = parsed.message.trim();
+    } catch {
+      // Keep original text
+    }
+  }
   if (status === 401) {
-    return `Authentication failed (401): Your token is invalid, expired, or has spaces. Create a new Classic token with 'repo' + 'workflow' scopes.${clean ? ` (${clean})` : ''}`;
+    return `Authentication failed (401): Token invalid or expired. Create a Classic token with 'repo' + 'workflow' scopes.${clean ? ` (${clean})` : ''}`;
   }
   if (status === 403) {
     if (clean.toLowerCase().includes('rate limit')) {
       return `GitHub rate limit reached (403). Add a valid GitHub token to continue.`;
     }
-    return `Permission denied (403): Make sure your token has 'repo' and 'workflow' permissions enabled.${clean ? ` (${clean})` : ''}`;
+    return `Permission denied (403): Enable 'repo' and 'workflow' scopes on your token.${clean ? ` (${clean})` : ''}`;
   }
   if (status === 404) {
-    return `Not found (404): Check that the repository name (owner/repo) is spelled right and your token can access it.${clean ? ` (${clean})` : ''}`;
+    return `Not found (404): Check repository name (owner/repo) and token access.${clean ? ` (${clean})` : ''}`;
+  }
+  if (status === 409) {
+    return `Conflict (409): GitHub file changed while saving. Tap once more to sync the latest version.`;
   }
   if (status === 422) {
-    return `GitHub rejected the request (422): ${clean || 'The repository name may already exist or input is invalid.'}`;
+    if (clean.toLowerCase().includes('workflow_dispatch')) {
+      return `GitHub is still registering the workflow trigger. Wait 5 seconds and tap Build again.`;
+    }
+    return `GitHub rejected the request (422): ${clean || 'Repository name may already exist or input is invalid.'}`;
   }
   return `${context} failed (${status})${clean ? `: ${clean}` : '.'}`;
 }
@@ -393,6 +407,28 @@ function utf8ToBase64(text: string): string {
   return btoa(binary);
 }
 
+async function directResolveDefaultBranch(
+  owner: string,
+  repo: string,
+  requestedBranch: string,
+  token: string,
+): Promise<string> {
+  try {
+    const res = await directGitHubFetch(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+      token,
+      { cache: 'no-store' },
+    );
+    if (res.ok) {
+      const meta = (await res.json()) as { default_branch?: string };
+      if (meta.default_branch) return meta.default_branch;
+    }
+  } catch {
+    // Fall back to requested branch
+  }
+  return requestedBranch || 'main';
+}
+
 async function directUpsertWorkflow(
   owner: string,
   repo: string,
@@ -400,35 +436,54 @@ async function directUpsertWorkflow(
   yaml: string,
   token: string,
 ): Promise<{ ok: boolean; htmlUrl: string; workflowPath: string }> {
-  let sha: string | undefined;
-  const getRes = await directGitHubFetch(
-    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${WORKFLOW_FILE_PATH}?ref=${encodeURIComponent(branch)}`,
-    token,
-  );
-  if (getRes.ok) {
-    const existing = (await getRes.json()) as { sha?: string };
-    sha = existing.sha;
+  let lastError = 'Failed to install workflow file.';
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    let sha: string | undefined;
+    const getRes = await directGitHubFetch(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${WORKFLOW_FILE_PATH}?ref=${encodeURIComponent(branch)}&_t=${Date.now()}`,
+      token,
+      { cache: 'no-store' },
+    );
+    if (getRes.ok) {
+      const existing = (await getRes.json()) as { sha?: string };
+      sha = existing.sha;
+    }
+
+    const putRes = await directGitHubFetch(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${WORKFLOW_FILE_PATH}`,
+      token,
+      {
+        method: 'PUT',
+        cache: 'no-store',
+        body: JSON.stringify({
+          message: 'chore: install HASEEB universal Android build workflow',
+          content: utf8ToBase64(yaml),
+          branch,
+          ...(sha ? { sha } : {}),
+        }),
+      },
+    );
+
+    if (putRes.ok) {
+      const saved = (await putRes.json()) as { content?: { html_url?: string } };
+      return {
+        ok: true,
+        htmlUrl: saved.content?.html_url || `https://github.com/${owner}/${repo}/blob/${branch}/${WORKFLOW_FILE_PATH}`,
+        workflowPath: WORKFLOW_FILE_PATH,
+      };
+    }
+
+    const text = await putRes.text();
+    lastError = explainGitHubStatus(putRes.status, text, 'Installing workflow');
+    if (putRes.status === 409 && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+      continue;
+    }
+    break;
   }
 
-  const putRes = await directGitHubFetch(
-    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${WORKFLOW_FILE_PATH}`,
-    token,
-    {
-      method: 'PUT',
-      body: JSON.stringify({
-        message: 'chore: install HASEEB universal Android build workflow',
-        content: utf8ToBase64(yaml),
-        branch,
-        ...(sha ? { sha } : {}),
-      }),
-    },
-  );
-  const saved = await parseDirectJson<{ content?: { html_url?: string } }>(putRes, 'Installing workflow');
-  return {
-    ok: true,
-    htmlUrl: saved.content?.html_url || `https://github.com/${owner}/${repo}/blob/${branch}/${WORKFLOW_FILE_PATH}`,
-    workflowPath: WORKFLOW_FILE_PATH,
-  };
+  throw new Error(lastError);
 }
 
 export async function deployUniversalWorkflow(
@@ -447,7 +502,10 @@ export async function deployUniversalWorkflow(
         headers: makeProxyHeaders(token),
         body: JSON.stringify({ builderRepo, branch, yaml }),
       }),
-    () => directUpsertWorkflow(ref.owner, ref.repo, branch || 'main', yaml, token),
+    async () => {
+      const targetBranch = await directResolveDefaultBranch(ref.owner, ref.repo, branch || 'main', token);
+      return directUpsertWorkflow(ref.owner, ref.repo, targetBranch, yaml, token);
+    },
   );
 }
 
@@ -495,6 +553,13 @@ export async function dispatchRepoBuild(
         }
       }
 
+      const targetBranch = await directResolveDefaultBranch(
+        builderRef.owner,
+        builderRef.repo,
+        payload.builderBranch || 'main',
+        token,
+      );
+
       if (payload.autoDeployWorkflow) {
         const yaml = generateUniversalWorkflowYaml({
           ...DEFAULT_WORKFLOW_OPTIONS,
@@ -505,35 +570,48 @@ export async function dispatchRepoBuild(
           defaultAppName: payload.appName,
           defaultPackageId: sanitizePackageId(payload.packageId),
         });
-        await directUpsertWorkflow(builderRef.owner, builderRef.repo, payload.builderBranch || 'main', yaml, token);
-        await new Promise((r) => setTimeout(r, 1500));
+        await directUpsertWorkflow(builderRef.owner, builderRef.repo, targetBranch, yaml, token);
+        await new Promise((r) => setTimeout(r, 2500));
       }
 
-      const dRes = await directGitHubFetch(
-        `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/actions/workflows/universal-android-build.yml/dispatches`,
-        token,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            ref: payload.builderBranch || 'main',
-            inputs: {
-              source_repo: externalSource,
-              source_branch: payload.sourceBranch || 'main',
-              stack_type: payload.stackId || 'auto',
-              output_format: payload.outputFormat,
-              build_mode: payload.buildMode,
-              app_name: payload.appName,
-              package_id: sanitizePackageId(payload.packageId),
-              version_name: payload.versionName,
-              version_code: String(payload.versionCode),
-              publish_release: payload.publishRelease,
-            },
-          }),
+      const dispatchBody = JSON.stringify({
+        ref: targetBranch,
+        inputs: {
+          source_repo: externalSource,
+          source_branch: payload.sourceBranch || 'main',
+          stack_type: payload.stackId || 'auto',
+          output_format: payload.outputFormat,
+          build_mode: payload.buildMode,
+          app_name: payload.appName,
+          package_id: sanitizePackageId(payload.packageId),
+          version_name: payload.versionName,
+          version_code: String(payload.versionCode),
+          publish_release: payload.publishRelease,
         },
-      );
-      if (!dRes.ok && dRes.status !== 204) {
-        const text = await dRes.text();
-        throw new Error(explainGitHubStatus(dRes.status, text, 'Starting workflow build'));
+      });
+
+      const waitSteps = [2000, 3500, 5000];
+      let dRes: Response | null = null;
+      let errBody = '';
+      for (let attempt = 0; attempt <= waitSteps.length; attempt += 1) {
+        dRes = await directGitHubFetch(
+          `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/actions/workflows/universal-android-build.yml/dispatches`,
+          token,
+          { method: 'POST', cache: 'no-store', body: dispatchBody },
+        );
+        if (dRes.ok || dRes.status === 204) break;
+        errBody = await dRes.text();
+        const isIndexingLag =
+          (dRes.status === 422 && errBody.toLowerCase().includes('workflow_dispatch')) || dRes.status === 404;
+        if (isIndexingLag && attempt < waitSteps.length) {
+          await new Promise((r) => setTimeout(r, waitSteps[attempt]));
+          continue;
+        }
+        break;
+      }
+
+      if (!dRes || (!dRes.ok && dRes.status !== 204)) {
+        throw new Error(explainGitHubStatus(dRes?.status || 500, errBody, 'Starting workflow build'));
       }
 
       await new Promise((r) => setTimeout(r, 1500));

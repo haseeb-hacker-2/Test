@@ -404,7 +404,30 @@ app.post('/api/github/repo/create', async (req: Request, res: Response) => {
   }
 });
 
-// Helper: deploy universal workflow file into a repo branch
+// Helper: resolve the repository's actual default branch (prevents 422 when main vs master differs)
+async function resolveRepoDefaultBranch(
+  owner: string,
+  repo: string,
+  requestedBranch: string,
+  token: string,
+): Promise<string> {
+  try {
+    const repoRes = await githubFetch(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+      token,
+      { cache: 'no-store' },
+    );
+    if (repoRes.ok) {
+      const meta = (await repoRes.json()) as { default_branch?: string };
+      if (meta.default_branch) return meta.default_branch;
+    }
+  } catch {
+    // Fall back to requested branch
+  }
+  return requestedBranch || 'main';
+}
+
+// Helper: deploy universal workflow file into a repo branch with cache-busting & 409 SHA retry
 async function upsertWorkflowFile(
   owner: string,
   repo: string,
@@ -412,41 +435,56 @@ async function upsertWorkflowFile(
   yamlContent: string,
   token: string,
 ): Promise<{ htmlUrl: string; sha: string }> {
-  let existingSha: string | undefined;
-  const getRes = await githubFetch(
-    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${WORKFLOW_FILE_PATH}?ref=${encodeURIComponent(branch)}`,
-    token,
-  );
-  if (getRes.ok) {
-    const existing = (await getRes.json()) as { sha?: string };
-    existingSha = existing.sha;
-  }
+  let lastError = 'Failed to commit workflow file.';
 
-  const putRes = await githubFetch(
-    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${WORKFLOW_FILE_PATH}`,
-    token,
-    {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: 'chore: install HASEEB universal Android build workflow',
-        content: Buffer.from(yamlContent, 'utf8').toString('base64'),
-        branch,
-        ...(existingSha ? { sha: existingSha } : {}),
-      }),
-    },
-  );
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    let existingSha: string | undefined;
+    const getRes = await githubFetch(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${WORKFLOW_FILE_PATH}?ref=${encodeURIComponent(branch)}&_t=${Date.now()}`,
+      token,
+      { cache: 'no-store' },
+    );
+    if (getRes.ok) {
+      const existing = (await getRes.json()) as { sha?: string };
+      existingSha = existing.sha;
+    }
 
-  if (!putRes.ok) {
+    const putRes = await githubFetch(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${WORKFLOW_FILE_PATH}`,
+      token,
+      {
+        method: 'PUT',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'chore: install HASEEB universal Android build workflow',
+          content: Buffer.from(yamlContent, 'utf8').toString('base64'),
+          branch,
+          ...(existingSha ? { sha: existingSha } : {}),
+        }),
+      },
+    );
+
+    if (putRes.ok) {
+      const saved = (await putRes.json()) as { content?: { html_url?: string; sha?: string } };
+      return {
+        htmlUrl: saved.content?.html_url || `https://github.com/${owner}/${repo}/blob/${branch}/${WORKFLOW_FILE_PATH}`,
+        sha: saved.content?.sha || '',
+      };
+    }
+
     const errJson = (await putRes.json().catch(() => ({}))) as { message?: string };
-    throw new Error(errJson.message || `Failed to commit workflow file (${putRes.status}). Ensure your token has repo + workflow scopes.`);
+    lastError = errJson.message || `Failed to commit workflow file (${putRes.status}). Ensure your token has repo + workflow scopes.`;
+
+    // On 409 SHA conflict, wait briefly and re-fetch the latest SHA
+    if (putRes.status === 409 && attempt < 2) {
+      await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+      continue;
+    }
+    break;
   }
 
-  const saved = (await putRes.json()) as { content?: { html_url?: string; sha?: string } };
-  return {
-    htmlUrl: saved.content?.html_url || `https://github.com/${owner}/${repo}/blob/${branch}/${WORKFLOW_FILE_PATH}`,
-    sha: saved.content?.sha || '',
-  };
+  throw new Error(lastError);
 }
 
 // Deploy workflow YAML to builder repo
@@ -476,7 +514,8 @@ app.post('/api/github/workflow/deploy', async (req: Request, res: Response) => {
       return;
     }
 
-    const result = await upsertWorkflowFile(ref.owner, ref.repo, parsed.data.branch || 'main', parsed.data.yaml, token);
+    const targetBranch = await resolveRepoDefaultBranch(ref.owner, ref.repo, parsed.data.branch || 'main', token);
+    const result = await upsertWorkflowFile(ref.owner, ref.repo, targetBranch, parsed.data.yaml, token);
     res.json({ ok: true, ...result, workflowPath: WORKFLOW_FILE_PATH });
   } catch (err) {
     res.status(500).json({ error: errorMessage(err) });
@@ -538,6 +577,8 @@ app.post('/api/github/dispatch', async (req: Request, res: Response) => {
       return;
     }
 
+    const targetBranch = await resolveRepoDefaultBranch(builderRef.owner, builderRef.repo, d.builderBranch, token);
+
     if (d.autoDeployWorkflow) {
       const yaml = generateUniversalWorkflowYaml({
         ...DEFAULT_WORKFLOW_OPTIONS,
@@ -548,39 +589,60 @@ app.post('/api/github/dispatch', async (req: Request, res: Response) => {
         defaultAppName: d.appName,
         defaultPackageId: sanitizePackageId(d.packageId),
       });
-      await upsertWorkflowFile(builderRef.owner, builderRef.repo, d.builderBranch, yaml, token);
-      // Wait briefly for GitHub to register the workflow file
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await upsertWorkflowFile(builderRef.owner, builderRef.repo, targetBranch, yaml, token);
+      await new Promise((resolve) => setTimeout(resolve, 2500));
     }
 
-    const dispatchRes = await githubFetch(
-      `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/actions/workflows/universal-android-build.yml/dispatches`,
-      token,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ref: d.builderBranch,
-          inputs: {
-            source_repo: externalSource,
-            source_branch: d.sourceBranch || 'main',
-            stack_type: d.stackId || 'auto',
-            output_format: d.outputFormat,
-            build_mode: d.buildMode,
-            app_name: d.appName,
-            package_id: sanitizePackageId(d.packageId),
-            version_name: d.versionName,
-            version_code: String(d.versionCode),
-            publish_release: d.publishRelease,
-          },
-        }),
+    const dispatchBody = JSON.stringify({
+      ref: targetBranch,
+      inputs: {
+        source_repo: externalSource,
+        source_branch: d.sourceBranch || 'main',
+        stack_type: d.stackId || 'auto',
+        output_format: d.outputFormat,
+        build_mode: d.buildMode,
+        app_name: d.appName,
+        package_id: sanitizePackageId(d.packageId),
+        version_name: d.versionName,
+        version_code: String(d.versionCode),
+        publish_release: d.publishRelease,
       },
-    );
+    });
 
-    if (!dispatchRes.ok && dispatchRes.status !== 204) {
+    // Retry dispatch when GitHub is still indexing a newly-committed workflow file
+    let dispatchRes: globalThis.Response | null = null;
+    let dispatchErrText = '';
+    const waitSteps = [2000, 3500, 5000];
+    for (let attempt = 0; attempt <= waitSteps.length; attempt += 1) {
+      dispatchRes = await githubFetch(
+        `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/actions/workflows/universal-android-build.yml/dispatches`,
+        token,
+        {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: dispatchBody,
+        },
+      );
+      if (dispatchRes.ok || dispatchRes.status === 204) break;
       const errJson = (await dispatchRes.json().catch(() => ({}))) as { message?: string };
-      res.status(dispatchRes.status).json({
-        error: errJson.message || `Failed to dispatch GitHub Actions workflow (${dispatchRes.status}).`,
+      dispatchErrText = errJson.message || `Failed to dispatch GitHub Actions workflow (${dispatchRes.status}).`;
+      const isIndexingLag =
+        (dispatchRes.status === 422 && dispatchErrText.toLowerCase().includes('workflow_dispatch')) ||
+        dispatchRes.status === 404;
+      if (isIndexingLag && attempt < waitSteps.length) {
+        await new Promise((resolve) => setTimeout(resolve, waitSteps[attempt]));
+        continue;
+      }
+      break;
+    }
+
+    if (!dispatchRes || (!dispatchRes.ok && dispatchRes.status !== 204)) {
+      res.status(dispatchRes?.status || 500).json({
+        error:
+          dispatchErrText.toLowerCase().includes('workflow_dispatch')
+            ? `GitHub is still indexing the workflow on branch "${targetBranch}". Wait 5 seconds and tap Build again.`
+            : dispatchErrText || 'Failed to dispatch GitHub Actions workflow.',
       });
       return;
     }
