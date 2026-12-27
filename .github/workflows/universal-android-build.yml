@@ -351,12 +351,14 @@ jobs:
         if: steps.detect.outputs.stack != 'unity'
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 platforms;android-34 build-tools;34.0.0"
 
-      - name: Setup fast Gradle cache
-        if: true && steps.detect.outputs.stack != 'python-kivy' && steps.detect.outputs.stack != 'unity' && steps.detect.outputs.stack != 'godot'
+      - name: Setup Gradle 8.11.1 & cache
+        if: steps.detect.outputs.stack != 'python-kivy' && steps.detect.outputs.stack != 'unity' && steps.detect.outputs.stack != 'godot'
         uses: gradle/actions/setup-gradle@v4
         with:
+          gradle-version: "8.11.1"
+          cache-disabled: false
           cache-read-only: false
 
       - name: Decode optional Release Keystore (Play Store signing)
@@ -699,15 +701,17 @@ jobs:
           cd "$WORKDIR"
           BUILD_DIR="$WORKDIR"
 
+          echo "=== Gradle Workspace Layout ==="
+          find . -maxdepth 3 ! -path "*/.git/*" ! -path "*/node_modules/*" | sort | head -n 60 || true
+
           if [ "$STACK" = "cpp-ndk" ]; then
             yes | sdkmanager "ndk;26.3.11579264" "cmake;3.22.1" || true
           fi
 
-          # Auto-heal ZIPs missing root settings.gradle / Gradle wrapper (common when zipping an Android app/ module)
-          if [ ! -f "settings.gradle" ] && [ ! -f "settings.gradle.kts" ]; then
-            if [ -f "app/build.gradle" ] || [ -f "app/build.gradle.kts" ]; then
-              echo "Missing root settings.gradle with app/ module — generating Gradle root config..."
-              cat > "settings.gradle" <<'EOF'
+          write_settings_gradle() {
+            local target="$1"
+            local include_app="$2"
+            cat > "$target/settings.gradle" <<'EOF'
           pluginManagement {
               repositories {
                   google()
@@ -716,109 +720,123 @@ jobs:
               }
           }
           dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+              repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
               repositories {
                   google()
                   mavenCentral()
+                  maven { url "https://jitpack.io" }
               }
           }
           rootProject.name = "HaseebApp"
-          include ':app'
           EOF
-              if [ ! -f "build.gradle" ] && [ ! -f "build.gradle.kts" ]; then
-                USES_KOTLIN="false"
-                if grep -rqE "kotlin|org\.jetbrains\.kotlin" app/build.gradle* 2>/dev/null || find app -name "*.kt" 2>/dev/null | grep -q .; then
-                  USES_KOTLIN="true"
-                fi
-                if [ "$USES_KOTLIN" = "true" ]; then
-                  cat > "build.gradle" <<'EOF'
+            if [ "$include_app" = "true" ]; then
+              echo "include ':app'" >> "$target/settings.gradle"
+            fi
+          }
+
+          write_root_build_gradle() {
+            local target="$1"
+            local app_dir="$2"
+            local uses_kotlin="false"
+            if grep -rqE "kotlin|org\.jetbrains\.kotlin" "$app_dir"/build.gradle* 2>/dev/null || find "$app_dir" -name "*.kt" 2>/dev/null | grep -q .; then
+              uses_kotlin="true"
+            fi
+            if [ "$uses_kotlin" = "true" ]; then
+              cat > "$target/build.gradle" <<'EOF'
           plugins {
               id 'com.android.application' version '8.7.3' apply false
+              id 'com.android.library' version '8.7.3' apply false
               id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
           }
           EOF
-                else
-                  cat > "build.gradle" <<'EOF'
+            else
+              cat > "$target/build.gradle" <<'EOF'
           plugins {
               id 'com.android.application' version '8.7.3' apply false
+              id 'com.android.library' version '8.7.3' apply false
           }
           EOF
-                fi
+            fi
+          }
+
+          ensure_gradle_props() {
+            local target="$1"
+            if [ ! -f "$target/gradle.properties" ]; then
+              printf "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nandroid.enableJetifier=true\n" > "$target/gradle.properties"
+            elif ! grep -q "android.useAndroidX" "$target/gradle.properties"; then
+              printf "\nandroid.useAndroidX=true\n" >> "$target/gradle.properties"
+            fi
+          }
+
+          # Auto-heal ZIPs missing root settings.gradle / Gradle wrapper
+          if [ ! -f "settings.gradle" ] && [ ! -f "settings.gradle.kts" ]; then
+            if [ -f "app/build.gradle" ] || [ -f "app/build.gradle.kts" ]; then
+              echo "Missing root settings.gradle with app/ module — generating Gradle root config..."
+              write_settings_gradle "$PWD" "true"
+              if [ ! -f "build.gradle" ] && [ ! -f "build.gradle.kts" ]; then
+                write_root_build_gradle "$PWD" "app"
               fi
-              [ -f "gradle.properties" ] || printf "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nandroid.enableJetifier=true\n" > "gradle.properties"
+              ensure_gradle_props "$PWD"
             elif ( [ -f "build.gradle" ] || [ -f "build.gradle.kts" ] ) && grep -qE "com\.android\.application|com\.android\.library" build.gradle* 2>/dev/null; then
               if [ -d "src/main" ]; then
-                echo "Detected standalone Android module ZIP (no settings.gradle) — wrapping into root Gradle project..."
+                echo "Detected standalone Android module ZIP — wrapping into :app Gradle root project..."
                 BUILD_DIR="$RUNNER_TEMP/haseeb_gradle_root"
                 rm -rf "$BUILD_DIR" && mkdir -p "$BUILD_DIR/app"
                 shopt -s dotglob
                 cp -a "$WORKDIR"/* "$BUILD_DIR/app/" 2>/dev/null || true
                 shopt -u dotglob
                 cd "$BUILD_DIR"
-                cat > "settings.gradle" <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = "HaseebApp"
-          include ':app'
-          EOF
-                USES_KOTLIN="false"
-                if grep -rqE "kotlin|org\.jetbrains\.kotlin" app/build.gradle* 2>/dev/null || find app -name "*.kt" 2>/dev/null | grep -q .; then
-                  USES_KOTLIN="true"
-                fi
-                if [ "$USES_KOTLIN" = "true" ]; then
-                  cat > "build.gradle" <<'EOF'
-          plugins {
-              id 'com.android.application' version '8.7.3' apply false
-              id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
-          }
-          EOF
-                else
-                  cat > "build.gradle" <<'EOF'
-          plugins {
-              id 'com.android.application' version '8.7.3' apply false
-          }
-          EOF
-                fi
-                printf "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nandroid.enableJetifier=true\n" > "gradle.properties"
+                write_settings_gradle "$BUILD_DIR" "true"
+                write_root_build_gradle "$BUILD_DIR" "$BUILD_DIR/app"
+                ensure_gradle_props "$BUILD_DIR"
               else
-                echo "Missing settings.gradle with pluginManagement — generating settings.gradle..."
-                cat > "settings.gradle" <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = "HaseebApp"
-          EOF
-                [ -f "gradle.properties" ] || printf "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nandroid.enableJetifier=true\n" > "gradle.properties"
-                # Ensure com.android.application has a version if declared inside standalone root build.gradle
+                echo "Missing settings.gradle with pluginManagement — generating settings.gradle & patching plugins..."
+                write_settings_gradle "$PWD" "false"
+                ensure_gradle_props "$PWD"
                 if [ -f "build.gradle" ]; then
-                  sed -i -E "s/id[[:space:]]+['\"]com\.android\.application['\"][[:space:]]*$/id 'com.android.application' version '8.7.3'/" build.gradle || true
-                  sed -i -E "s/id[[:space:]]+['\"]org\.jetbrains\.kotlin\.android['\"][[:space:]]*$/id 'org.jetbrains.kotlin.android' version '2.0.21'/" build.gradle || true
+                  if grep -qE "apply[[:space:]]+plugin:[[:space:]]*['\"]com\.android\.application['\"]" build.gradle && ! grep -q "buildscript" build.gradle; then
+                    cat > "$RUNNER_TEMP/bs.gradle" <<'EOF'
+          buildscript {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:8.7.3'
+              }
+          }
+          EOF
+                    cat "$RUNNER_TEMP/bs.gradle" build.gradle > "$RUNNER_TEMP/merged.gradle" && mv "$RUNNER_TEMP/merged.gradle" build.gradle
+                  fi
+                  python3 - <<'PYPATCH' || true
+          import re
+          p = "build.gradle"
+          s = open(p, encoding="utf-8").read()
+          for pid, ver in [
+              ("com.android.application", "8.7.3"),
+              ("com.android.library", "8.7.3"),
+              ("org.jetbrains.kotlin.android", "2.0.21"),
+          ]:
+              epid = re.escape(pid)
+              pat = rf"""(id[ \t]*(?:\([ \t]*['"]{epid}['"][ \t]*\)|['"]{epid}['"]))(?![ \t]*version\b)"""
+              s = re.sub(pat, rf"\1 version '{ver}'", s)
+          open(p, "w", encoding="utf-8").write(s)
+          PYPATCH
                 elif [ -f "build.gradle.kts" ]; then
-                  sed -i -E 's/id\("com\.android\.application"\)[[:space:]]*$/id("com.android.application") version "8.7.3"/' build.gradle.kts || true
-                  sed -i -E 's/id\("org\.jetbrains\.kotlin\.android"\)[[:space:]]*$/id("org.jetbrains.kotlin.android") version "2.0.21"/' build.gradle.kts || true
+                  python3 - <<'PYPATCH' || true
+          import re
+          p = "build.gradle.kts"
+          s = open(p, encoding="utf-8").read()
+          for pid, ver in [
+              ("com.android.application", "8.7.3"),
+              ("com.android.library", "8.7.3"),
+              ("org.jetbrains.kotlin.android", "2.0.21"),
+          ]:
+              epid = re.escape(pid)
+              pat = rf"""(id[ \t]*\([ \t]*"{epid}"[ \t]*\))(?![ \t]*version\b)"""
+              s = re.sub(pat, rf'\1 version "{ver}"', s)
+          open(p, "w", encoding="utf-8").write(s)
+          PYPATCH
                 fi
               fi
             fi
@@ -828,25 +846,37 @@ jobs:
             echo "sdk.dir=$ANDROID_HOME" > "$BUILD_DIR/local.properties"
           fi
 
+          # Generate missing Gradle 8.11.1 wrapper inside an EMPTY temp dir so project evaluation never blocks wrapper creation
           if [ ! -f "./gradlew" ]; then
-            echo "Generating missing Gradle wrapper..."
-            gradle wrapper --gradle-version 8.11.1 || true
+            echo "Generating clean Gradle 8.11.1 wrapper..."
+            TMP_GW="$(mktemp -d)"
+            (cd "$TMP_GW" && echo 'rootProject.name = "gw"' > settings.gradle && gradle wrapper --gradle-version 8.11.1 --no-daemon >/dev/null 2>&1) || true
+            if [ -f "$TMP_GW/gradlew" ]; then
+              cp "$TMP_GW/gradlew" "$BUILD_DIR/gradlew"
+              [ -f "$TMP_GW/gradlew.bat" ] && cp "$TMP_GW/gradlew.bat" "$BUILD_DIR/gradlew.bat" || true
+              [ -d "$TMP_GW/gradle" ] && cp -r "$TMP_GW/gradle" "$BUILD_DIR/" || true
+            fi
+            rm -rf "$TMP_GW"
           fi
 
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
             GRADLE_CMD="./gradlew"
           else
-            echo "Gradle wrapper not generated — falling back to system gradle..."
             GRADLE_CMD="gradle"
           fi
+          echo "Using Gradle command: $GRADLE_CMD"
+          "$GRADLE_CMD" --version || true
 
           TASK_MODE="$(echo "$MODE" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"
           if [ "$FORMAT" = "apk" ] || [ "$FORMAT" = "both" ]; then
-            "$GRADLE_CMD" "assemble${TASK_MODE}" --no-daemon --stacktrace || "$GRADLE_CMD" assembleDebug --no-daemon
+            if ! "$GRADLE_CMD" "assemble${TASK_MODE}" --no-daemon --stacktrace; then
+              echo "Primary assemble${TASK_MODE} failed — retrying assembleDebug with system gradle 8.11.1..."
+              "$GRADLE_CMD" assembleDebug --no-daemon --stacktrace || gradle assembleDebug --no-daemon --stacktrace
+            fi
           fi
           if [ "$FORMAT" = "aab" ] || [ "$FORMAT" = "both" ]; then
-            "$GRADLE_CMD" "bundle${TASK_MODE}" --no-daemon --stacktrace || "$GRADLE_CMD" bundleRelease --no-daemon || true
+            "$GRADLE_CMD" "bundle${TASK_MODE}" --no-daemon --stacktrace || "$GRADLE_CMD" bundleRelease --no-daemon --stacktrace || true
           fi
 
           # Copy outputs back into WORKDIR if we built inside a wrapped temp root
