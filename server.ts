@@ -652,18 +652,21 @@ async function triggerLinkViaPushBranch(
   });
   if (!refRes.ok) throw new Error(`Failed creating build branch "${buildBranch}" (${refRes.status}).`);
 
-  await new Promise((resolve) => setTimeout(resolve, 2200));
-  const runsRes = await githubFetch(
-    `${repoPath}/actions/runs?branch=${encodeURIComponent(buildBranch)}&per_page=2&_t=${Date.now()}`,
-    token,
-    { cache: 'no-store' },
-  );
-  if (runsRes.ok) {
-    const runsData = (await runsRes.json()) as {
-      workflow_runs?: Array<{ id: number; html_url: string; status: string }>;
-    };
-    const latest = runsData.workflow_runs?.[0];
-    if (latest) return latest;
+  const waitSteps = [800, 1400];
+  for (let i = 0; i < waitSteps.length; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, waitSteps[i]));
+    const runsRes = await githubFetch(
+      `${repoPath}/actions/runs?branch=${encodeURIComponent(buildBranch)}&per_page=2&_t=${Date.now()}`,
+      token,
+      { cache: 'no-store' },
+    );
+    if (runsRes.ok) {
+      const runsData = (await runsRes.json()) as {
+        workflow_runs?: Array<{ id: number; html_url: string; status: string }>;
+      };
+      const latest = runsData.workflow_runs?.[0];
+      if (latest) return latest;
+    }
   }
   return { html_url: `https://github.com/${owner}/${repo}/actions`, status: 'queued' };
 }
@@ -1153,9 +1156,44 @@ app.post('/api/github/upload-and-build', upload.single('archive'), async (req: R
       token,
     );
 
-    // Create blobs in small concurrent batches
+    // Create workflow blob concurrently alongside source file batches
+    const workflowYaml = generateUniversalWorkflowYaml({
+      ...DEFAULT_WORKFLOW_OPTIONS,
+      stackId: (d.stackId as StackId) || 'auto',
+      outputFormat: d.outputFormat,
+      buildMode: d.buildMode,
+      publishToRelease: d.publishRelease,
+      defaultAppName: d.appName,
+      defaultPackageId: sanitizePackageId(d.packageId),
+    });
+
+    const wfBlobPromise = (async () => {
+      const wfBlobRes = await githubFetch(
+        `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/git/blobs`,
+        token,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            content: Buffer.from(workflowYaml, 'utf8').toString('base64'),
+            encoding: 'base64',
+          }),
+        },
+      );
+      if (!wfBlobRes.ok) {
+        throw new Error('Failed to upload universal workflow definition.');
+      }
+      const wfBlob = (await wfBlobRes.json()) as { sha: string };
+      return {
+        path: WORKFLOW_FILE_PATH,
+        mode: '100644' as const,
+        type: 'blob' as const,
+        sha: wfBlob.sha,
+      };
+    })();
+
     const treeEntries: Array<{ path: string; mode: '100644'; type: 'blob'; sha: string }> = [];
-    const batchSize = 12;
+    const batchSize = 16;
 
     for (let i = 0; i < entries.length; i += batchSize) {
       const slice = entries.slice(i, i + batchSize);
@@ -1184,39 +1222,7 @@ app.post('/api/github/upload-and-build', upload.single('archive'), async (req: R
       treeEntries.push(...createdBlobs);
     }
 
-    // Add universal workflow file inside the uploaded build branch
-    const workflowYaml = generateUniversalWorkflowYaml({
-      ...DEFAULT_WORKFLOW_OPTIONS,
-      stackId: (d.stackId as StackId) || 'auto',
-      outputFormat: d.outputFormat,
-      buildMode: d.buildMode,
-      publishToRelease: d.publishRelease,
-      defaultAppName: d.appName,
-      defaultPackageId: sanitizePackageId(d.packageId),
-    });
-
-    const wfBlobRes = await githubFetch(
-      `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}/git/blobs`,
-      token,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          content: Buffer.from(workflowYaml, 'utf8').toString('base64'),
-          encoding: 'base64',
-        }),
-      },
-    );
-    if (!wfBlobRes.ok) {
-      throw new Error('Failed to upload universal workflow definition.');
-    }
-    const wfBlob = (await wfBlobRes.json()) as { sha: string };
-    treeEntries.push({
-      path: WORKFLOW_FILE_PATH,
-      mode: '100644',
-      type: 'blob',
-      sha: wfBlob.sha,
-    });
+    treeEntries.push(await wfBlobPromise);
 
     // Create fresh tree (no base_tree so uploaded project is completely isolated!)
     const treeRes = await githubFetch(
@@ -1270,8 +1276,8 @@ app.post('/api/github/upload-and-build', upload.single('archive'), async (req: R
       throw new Error(`Failed to create build branch (${refRes.status}).`);
     }
 
-    // Poll up to 3 times so push trigger registers the workflow run ID immediately
-    const waitSteps = [2000, 2500, 3000];
+    // Poll quickly so push trigger registers the workflow run ID right away
+    const waitSteps = [800, 1200, 1800, 2200];
     let latestRun: { id: number; html_url: string; status: string } | undefined;
     for (let i = 0; i < waitSteps.length; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, waitSteps[i]));
@@ -1362,10 +1368,10 @@ app.get('/api/github/run/:owner/:repo/:runId', async (req: Request, res: Respons
 
     const token = getGitHubToken(req);
     const [runRes, jobsRes, artRes, relRes] = await Promise.all([
-      githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}`, token),
-      githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}/jobs`, token),
-      githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}/artifacts`, token),
-      githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases?per_page=10`, token),
+      githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}`, token, { cache: 'no-store' }),
+      githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}/jobs`, token, { cache: 'no-store' }),
+      githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}/artifacts`, token, { cache: 'no-store' }),
+      githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases?per_page=30`, token, { cache: 'no-store' }),
     ]);
 
     if (!runRes.ok) {
@@ -1375,6 +1381,7 @@ app.get('/api/github/run/:owner/:repo/:runId', async (req: Request, res: Respons
 
     const run = (await runRes.json()) as {
       id: number;
+      run_number?: number;
       name: string;
       status: string;
       conclusion: string | null;
@@ -1413,6 +1420,7 @@ app.get('/api/github/run/:owner/:repo/:runId', async (req: Request, res: Respons
           id: number;
           tag_name: string;
           name: string;
+          body?: string;
           html_url: string;
           assets?: Array<{
             id: number;
@@ -1425,6 +1433,7 @@ app.get('/api/github/run/:owner/:repo/:runId', async (req: Request, res: Respons
 
     res.json({
       id: run.id,
+      runNumber: run.run_number,
       name: run.name,
       status: run.status,
       mappedStatus: mapRunConclusionToStatus(run.status, run.conclusion),
@@ -1451,6 +1460,7 @@ app.get('/api/github/run/:owner/:repo/:runId', async (req: Request, res: Respons
         id: rel.id,
         tagName: rel.tag_name,
         name: rel.name,
+        body: rel.body || '',
         htmlUrl: rel.html_url,
         assets: (rel.assets || []).map((asset) => ({
           id: asset.id,

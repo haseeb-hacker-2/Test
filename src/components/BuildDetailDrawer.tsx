@@ -11,7 +11,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { fetchJobLogs, fetchRunDetails, findRunForBranch, formatBytes, isSafeHttpsLink } from '../lib/githubClient';
+import { fetchJobLogs, fetchRunDetails, findRunForBranch, formatBytes, isSafeHttpsLink, pickMatchingReleaseForRun } from '../lib/githubClient';
 import type { ApkBuildRecord, GitHubRunDetails } from '../types/apk';
 
 interface BuildDetailDrawerProps {
@@ -78,14 +78,12 @@ export function BuildDetailDrawer({
       const details = await fetchRunDetails(build.builderRepo, resolvedRunId, githubToken);
       setRunDetails(details);
 
-      // Look for permanent APK/AAB release asset first, otherwise artifact URL
-      let downloadUrl = build.downloadUrl;
-      let releaseUrl = build.releaseUrl;
-      let artifactSizeBytes = build.artifactSizeBytes;
+      // Match strictly to THIS run's permanent release asset first, otherwise THIS run's scoped artifact
+      let downloadUrl: string | undefined;
+      let releaseUrl: string | undefined;
+      let artifactSizeBytes: number | undefined;
 
-      const matchingRelease = details.releases.find((rel) =>
-        rel.assets.some((a) => a.name.endsWith('.apk') || a.name.endsWith('.aab')),
-      );
+      const matchingRelease = pickMatchingReleaseForRun(details);
       if (matchingRelease) {
         const primaryAsset =
           matchingRelease.assets.find((a) => a.name.endsWith('.aab') && build.outputFormat === 'aab') ||
@@ -97,7 +95,7 @@ export function BuildDetailDrawer({
         }
         releaseUrl = matchingRelease.htmlUrl;
       } else if (details.artifacts.length > 0) {
-        const art = details.artifacts[0];
+        const art = details.artifacts.find((a) => !a.expired) || details.artifacts[0];
         if (!art.expired) {
           downloadUrl = art.archiveDownloadUrl;
           artifactSizeBytes = art.sizeInBytes;

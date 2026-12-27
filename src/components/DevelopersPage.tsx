@@ -29,24 +29,58 @@ export function DevelopersPage({ mode, onContinue }: DevelopersPageProps) {
       </div>
 
       <div className="px-6 sm:px-10 py-10 text-center space-y-7">
-        <div className="space-y-1">
+        <div className="space-y-2">
           <p className="text-[11px] font-medium tracking-[0.22em] text-zinc-500 dark:text-zinc-300">
             DEVELOPED BY
           </p>
-          <p className="text-3xl sm:text-4xl font-bold tracking-tight text-zinc-900 dark:text-white text-balance">
-            HASEEB
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <p className="text-3xl sm:text-4xl font-bold tracking-tight text-zinc-900 dark:text-white">
+              HASEEB
+            </p>
+            <a
+              href="https://t.me/HASEEBHACKING"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="w-4 h-4 fill-current shrink-0"
+              >
+                <path d="M21.944 4.186a1.1 1.1 0 0 0-1.15-.15L2.76 11.4a1.08 1.08 0 0 0 .06 2.02l4.52 1.54 1.72 5.44a1.02 1.02 0 0 0 1.66.44l2.58-2.36 4.78 3.5a1.1 1.1 0 0 0 1.72-.66l2.8-15.8a1.1 1.1 0 0 0-.656-1.334ZM8.77 14.37l9.56-5.9-7.45 7.26-.32 3.06-1.79-4.42Z" />
+              </svg>
+              <span>@HASEEBHACKING</span>
+            </a>
+          </div>
         </div>
 
         <div className="h-px w-24 bg-cyan-400/50 mx-auto" aria-hidden="true" />
 
-        <div className="space-y-1">
+        <div className="space-y-2">
           <p className="text-[11px] font-medium tracking-[0.22em] text-zinc-500 dark:text-zinc-300">
             PUBLISHED BY
           </p>
-          <p className="text-xl sm:text-2xl font-bold tracking-tight text-cyan-700 dark:text-cyan-400 text-balance">
-            NOTHING IMPOSSIBLE
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <p className="text-xl sm:text-2xl font-bold tracking-tight text-cyan-700 dark:text-cyan-400">
+              NOTHING IMPOSSIBLE
+            </p>
+            <a
+              href="https://t.me/only_possible0"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="w-4 h-4 fill-current shrink-0"
+              >
+                <path d="M21.944 4.186a1.1 1.1 0 0 0-1.15-.15L2.76 11.4a1.08 1.08 0 0 0 .06 2.02l4.52 1.54 1.72 5.44a1.02 1.02 0 0 0 1.66.44l2.58-2.36 4.78 3.5a1.1 1.1 0 0 0 1.72-.66l2.8-15.8a1.1 1.1 0 0 0-.656-1.334ZM8.77 14.37l9.56-5.9-7.45 7.26-.32 3.06-1.79-4.42Z" />
+              </svg>
+              <span>@only_possible0</span>
+            </a>
+          </div>
         </div>
 
         <div className="pt-2">

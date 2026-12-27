@@ -1027,20 +1027,6 @@ export async function uploadZipAndBuild(
       );
 
       const repoPath = `/repos/${encodeURIComponent(builderRef.owner)}/${encodeURIComponent(builderRef.repo)}`;
-      const treeEntries: Array<{ path: string; mode: '100644'; type: 'blob'; sha: string }> = [];
-      for (const { original, clean } of entries) {
-        const bytes = await loaded.files[original].async('uint8array');
-        const blobRes = await directGitHubFetch(`${repoPath}/git/blobs`, token, {
-          method: 'POST',
-          body: JSON.stringify({ content: uint8ToBase64(bytes), encoding: 'base64' }),
-        });
-        const blobJson = await parseDirectJson<{ sha: string }>(
-          blobRes,
-          `Uploading ${clean} to ${builderRef.owner}/${builderRef.repo}`,
-        );
-        treeEntries.push({ path: clean, mode: '100644', type: 'blob', sha: blobJson.sha });
-      }
-
       const safePkg = sanitizePackageId(meta.packageId);
       const yaml = generateUniversalWorkflowYaml({
         ...DEFAULT_WORKFLOW_OPTIONS,
@@ -1051,15 +1037,41 @@ export async function uploadZipAndBuild(
         defaultAppName: meta.appName,
         defaultPackageId: safePkg,
       });
-      const wfRes = await directGitHubFetch(`${repoPath}/git/blobs`, token, {
-        method: 'POST',
-        body: JSON.stringify({ content: utf8ToBase64(yaml), encoding: 'base64' }),
-      });
-      const wfBlob = await parseDirectJson<{ sha: string }>(
-        wfRes,
-        `Uploading workflow to ${builderRef.owner}/${builderRef.repo}`,
-      );
-      treeEntries.push({ path: WORKFLOW_FILE_PATH, mode: '100644', type: 'blob', sha: wfBlob.sha });
+
+      const treeEntries: Array<{ path: string; mode: '100644'; type: 'blob'; sha: string }> = [];
+      const wfPromise = (async () => {
+        const wfRes = await directGitHubFetch(`${repoPath}/git/blobs`, token, {
+          method: 'POST',
+          body: JSON.stringify({ content: utf8ToBase64(yaml), encoding: 'base64' }),
+        });
+        const wfBlob = await parseDirectJson<{ sha: string }>(
+          wfRes,
+          `Uploading workflow to ${builderRef.owner}/${builderRef.repo}`,
+        );
+        return { path: WORKFLOW_FILE_PATH, mode: '100644' as const, type: 'blob' as const, sha: wfBlob.sha };
+      })();
+
+      const batchSize = 10;
+      for (let i = 0; i < entries.length; i += batchSize) {
+        const slice = entries.slice(i, i + batchSize);
+        const batchResults = await Promise.all(
+          slice.map(async ({ original, clean }) => {
+            const bytes = await loaded.files[original].async('uint8array');
+            const blobRes = await directGitHubFetch(`${repoPath}/git/blobs`, token, {
+              method: 'POST',
+              body: JSON.stringify({ content: uint8ToBase64(bytes), encoding: 'base64' }),
+            });
+            const blobJson = await parseDirectJson<{ sha: string }>(
+              blobRes,
+              `Uploading ${clean} to ${builderRef.owner}/${builderRef.repo}`,
+            );
+            return { path: clean, mode: '100644' as const, type: 'blob' as const, sha: blobJson.sha };
+          }),
+        );
+        treeEntries.push(...batchResults);
+      }
+
+      treeEntries.push(await wfPromise);
 
       const treeRes = await directGitHubFetch(`${repoPath}/git/trees`, token, {
         method: 'POST',
@@ -1091,7 +1103,7 @@ export async function uploadZipAndBuild(
       });
       await parseDirectJson(newRefRes, `Creating branch "${buildBranch}" in ${builderRef.owner}/${builderRef.repo}`);
 
-      const waitSteps = [2000, 2500, 3000];
+      const waitSteps = [800, 1200, 1800, 2200];
       let run: { runId?: string; runUrl: string; status: 'queued' | 'building' } = {
         runUrl: `https://github.com/${builderRef.owner}/${builderRef.repo}/actions`,
         status: 'queued',
@@ -1169,6 +1181,23 @@ export async function findRunForBranch(
   });
 }
 
+export function pickMatchingReleaseForRun(
+  details: GitHubRunDetails,
+): GitHubRunDetails['releases'][number] | undefined {
+  const runIdStr = String(details.id);
+  const runNum = details.runNumber;
+  return details.releases.find((rel) => {
+    const hasPackageAsset = rel.assets.some((a) => a.name.endsWith('.apk') || a.name.endsWith('.aab'));
+    if (!hasPackageAsset) return false;
+    if (rel.body && rel.body.includes(`Run ID: ${runIdStr}`)) return true;
+    if (runNum !== undefined && runNum > 0) {
+      if (rel.tagName.endsWith(`-${runNum}`)) return true;
+      if (rel.name.includes(`(Build #${runNum})`)) return true;
+    }
+    return false;
+  });
+}
+
 export async function fetchRunDetails(
   builderRepo: string,
   runId: string,
@@ -1182,13 +1211,14 @@ export async function fetchRunDetails(
       }),
     async () => {
       const [runRes, jobsRes, artRes, relRes] = await Promise.all([
-        directGitHubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}`, token),
-        directGitHubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}/jobs`, token),
-        directGitHubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}/artifacts`, token),
-        directGitHubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases?per_page=10`, token),
+        directGitHubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}`, token, { cache: 'no-store' }),
+        directGitHubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}/jobs`, token, { cache: 'no-store' }),
+        directGitHubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}/artifacts`, token, { cache: 'no-store' }),
+        directGitHubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases?per_page=30`, token, { cache: 'no-store' }),
       ]);
       const run = await parseDirectJson<{
         id: number;
+        run_number?: number;
         name: string;
         status: string;
         conclusion: string | null;
@@ -1209,6 +1239,7 @@ export async function fetchRunDetails(
             id: number;
             tag_name: string;
             name: string;
+            body?: string;
             html_url: string;
             assets?: Array<{ id: number; name: string; size: number; browser_download_url: string }>;
           }>)
@@ -1225,6 +1256,7 @@ export async function fetchRunDetails(
 
       return {
         id: run.id,
+        runNumber: run.run_number,
         name: run.name,
         status: run.status,
         mappedStatus,
@@ -1245,6 +1277,7 @@ export async function fetchRunDetails(
           id: rel.id,
           tagName: rel.tag_name,
           name: rel.name,
+          body: rel.body || '',
           htmlUrl: rel.html_url,
           assets: (rel.assets || []).map((asset) => ({
             id: asset.id,

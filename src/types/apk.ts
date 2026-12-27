@@ -120,6 +120,7 @@ export interface GitHubRepoSummary {
 
 export interface GitHubRunDetails {
   id: number;
+  runNumber?: number;
   name: string;
   status: string;
   conclusion: string | null;
@@ -150,6 +151,7 @@ export interface GitHubRunDetails {
     id: number;
     tagName: string;
     name: string;
+    body?: string;
     htmlUrl: string;
     assets: Array<{
       id: number;

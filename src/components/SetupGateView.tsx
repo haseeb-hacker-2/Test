@@ -388,7 +388,7 @@ export function SetupGateView({
 
                   <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-300">
                     <Shield className="w-3.5 h-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
-                    <span>Stored in session memory only · Works directly on Android APK & Web</span>
+                    <span>Encrypted on this device only · Never synced to the cloud · No sign-in needed</span>
                   </div>
                 </div>
 

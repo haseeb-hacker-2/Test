@@ -13,7 +13,14 @@ import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { WorkflowView } from './components/WorkflowView';
 import { auth, signInWithGoogle, signOutUser, testConnection } from './lib/firebase';
-import { fetchRunDetails, findRunForBranch, isNativeAppContext } from './lib/githubClient';
+import {
+  fetchGitHubRepos,
+  fetchRunDetails,
+  findRunForBranch,
+  isNativeAppContext,
+  pickMatchingReleaseForRun,
+  verifyGitHubToken,
+} from './lib/githubClient';
 import {
   createBuildRecord,
   deleteBuildRecord,
@@ -25,6 +32,7 @@ import {
   syncLocalDataToCloud,
   updateBuildStatus,
 } from './lib/libraryService';
+import { clearEncryptedToken, loadEncryptedToken, saveEncryptedToken } from './lib/tokenVault';
 import type {
   ApkBuildRecord,
   BuilderConfigRecord,
@@ -79,7 +87,7 @@ function ForgeWorkspace() {
   const [rebuildSeed, setRebuildSeed] = useState<ApkBuildRecord | null>(null);
   const [refreshingAll, setRefreshingAll] = useState(false);
 
-  // Ephemeral GitHub session state (token lives strictly in React memory)
+  // Device-only encrypted GitHub token (AES-GCM + non-extractable IndexedDB key; never synced to cloud)
   const [githubToken, setGithubToken] = useState('');
   const [githubUser, setGithubUser] = useState<GitHubUserSummary | null>(null);
   const [githubRepos, setGithubRepos] = useState<GitHubRepoSummary[]>([]);
@@ -94,6 +102,37 @@ function ForgeWorkspace() {
       setAuthReady(true);
     });
     return unsub;
+  }, []);
+
+  // Restore saved encrypted GitHub token locally without requiring Google sign-in
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const restored = await loadEncryptedToken();
+      if (!restored || cancelled) return;
+      setGithubToken(restored);
+      try {
+        const [ghUser, repos] = await Promise.all([
+          verifyGitHubToken(restored),
+          fetchGitHubRepos(restored),
+        ]);
+        if (cancelled) return;
+        setGithubUser(ghUser);
+        setGithubRepos(repos);
+      } catch (err) {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message.toLowerCase() : '';
+        if (msg.includes('401') || msg.includes('bad credentials') || msg.includes('invalid')) {
+          await clearEncryptedToken();
+          setGithubToken('');
+          setGithubUser(null);
+          setGithubRepos([]);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Sync Firestore builds when signed in, otherwise use local browser library
@@ -218,13 +257,11 @@ function ForgeWorkspace() {
               if (!runId) return;
             }
             const details = await fetchRunDetails(b.builderRepo!, runId, githubToken);
-            let downloadUrl = b.downloadUrl;
-            let releaseUrl = b.releaseUrl;
-            let artifactSizeBytes = b.artifactSizeBytes;
+            let downloadUrl: string | undefined;
+            let releaseUrl: string | undefined;
+            let artifactSizeBytes: number | undefined;
 
-            const matchingRelease = details.releases.find((rel) =>
-              rel.assets.some((a) => a.name.endsWith('.apk') || a.name.endsWith('.aab')),
-            );
+            const matchingRelease = pickMatchingReleaseForRun(details);
             if (matchingRelease) {
               const primaryAsset =
                 matchingRelease.assets.find((a) => a.name.endsWith('.aab') && b.outputFormat === 'aab') ||
@@ -235,9 +272,12 @@ function ForgeWorkspace() {
                 artifactSizeBytes = primaryAsset.size;
               }
               releaseUrl = matchingRelease.htmlUrl;
-            } else if (details.artifacts.length > 0 && !details.artifacts[0].expired) {
-              downloadUrl = details.artifacts[0].archiveDownloadUrl;
-              artifactSizeBytes = details.artifacts[0].sizeInBytes;
+            } else if (details.artifacts.length > 0) {
+              const art = details.artifacts.find((a) => !a.expired) || details.artifacts[0];
+              if (!art.expired) {
+                downloadUrl = art.archiveDownloadUrl;
+                artifactSizeBytes = art.sizeInBytes;
+              }
             }
 
             await handleSyncUpdate(b.id, {
@@ -277,6 +317,7 @@ function ForgeWorkspace() {
               setGithubToken(token);
               setGithubUser(ghUser);
               setGithubRepos(repos);
+              void saveEncryptedToken(token);
             }}
             onSaveConfig={handleSaveConfig}
             onComplete={() => {
@@ -404,11 +445,13 @@ function ForgeWorkspace() {
                 setGithubToken(token);
                 setGithubUser(ghUser);
                 setGithubRepos(repos);
+                void saveEncryptedToken(token);
               }}
               onDisconnect={() => {
                 setGithubToken('');
                 setGithubUser(null);
                 setGithubRepos([]);
+                void clearEncryptedToken();
               }}
               onSaveConfig={handleSaveConfig}
             />

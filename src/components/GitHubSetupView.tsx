@@ -346,17 +346,23 @@ export function GitHubSetupView({
           </div>
         )}
 
-        <div className="text-xs text-zinc-500 dark:text-zinc-300">
-          Need a token? Create a classic Personal Access Token on{' '}
-          <a
-            href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=HASEEB"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-cyan-700 dark:text-cyan-400 hover:underline font-medium"
-          >
-            GitHub Settings (repo + workflow)
-          </a>
-          .
+        <div className="flex flex-col gap-1.5 text-xs text-zinc-500 dark:text-zinc-300">
+          <div>
+            Need a token? Create a classic Personal Access Token on{' '}
+            <a
+              href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=HASEEB"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-cyan-700 dark:text-cyan-400 hover:underline font-medium"
+            >
+              GitHub Settings (repo + workflow)
+            </a>
+            .
+          </div>
+          <div className="inline-flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+            <Shield className="w-3.5 h-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
+            <span>Encrypted on this device only · Never synced to the cloud · Works without sign-in</span>
+          </div>
         </div>
       </section>
 
