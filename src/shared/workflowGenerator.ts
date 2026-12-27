@@ -736,8 +736,10 @@ jobs:
           cd "$WORKDIR"
           BUILD_DIR="$WORKDIR"
 
+          echo "=== Gradle Root Entries ==="
+          ls -la "$BUILD_DIR" | head -n 40 || true
           echo "=== Gradle Workspace Layout ==="
-          find . -maxdepth 3 ! -path "*/.git/*" ! -path "*/node_modules/*" | sort | head -n 60 || true
+          find . -maxdepth 3 ! -path "*/.git/*" ! -path "*/node_modules/*" ! -path "*/res/mipmap-*" | sort | head -n 60 || true
 
           if [ "$STACK" = "cpp-ndk" ]; then
             yes | sdkmanager "ndk;26.3.11579264" "cmake;3.22.1" || true
@@ -856,6 +858,17 @@ jobs:
               epid = re.escape(pid)
               pat = rf"""(id[ \\t]*(?:\\([ \\t]*['"]{epid}['"][ \\t]*\\)|['"]{epid}['"]))(?![ \\t]*version\\b)"""
               s = re.sub(pat, rf"\\1 version '{ver}'", s)
+          # Upgrade legacy AGP (<8.x) when settings.gradle / wrapper was missing and we run Gradle 8.11.1 + Java 21
+          s = re.sub(
+              r"""(com\\.android\\.tools\\.build:gradle:)[0-7]\\.[0-9]+\\.[0-9]+""",
+              r"\\g<1>8.7.3",
+              s,
+          )
+          s = re.sub(
+              r"""(id[ \\t]*(?:\\([ \\t]*['"]com\\.android\\.(?:application|library)['"][ \\t]*\\)|['"]com\\.android\\.(?:application|library)['"])[ \\t]*version[ \\t]*['"])[0-7]\\.[0-9]+\\.[0-9]+(['"])""",
+              r"\\g<1>8.7.3\\g<2>",
+              s,
+          )
           open(p, "w", encoding="utf-8").write(s)
           PYPATCH
                 elif [ -f "build.gradle.kts" ]; then
@@ -871,6 +884,11 @@ jobs:
               epid = re.escape(pid)
               pat = rf"""(id[ \\t]*\\([ \\t]*"{epid}"[ \\t]*\\))(?![ \\t]*version\\b)"""
               s = re.sub(pat, rf'\\1 version "{ver}"', s)
+          s = re.sub(
+              r"""(id[ \\t]*\\([ \\t]*"com\\.android\\.(?:application|library)"[ \\t]*\\)[ \\t]*version[ \\t]*")[0-7]\\.[0-9]+\\.[0-9]+(")""",
+              r"\\g<1>8.7.3\\g<2>",
+              s,
+          )
           open(p, "w", encoding="utf-8").write(s)
           PYPATCH
                 fi
@@ -942,6 +960,42 @@ jobs:
                   print(f"[auto-heal] Added compileSdk 35 to {os.path.relpath(fp, root)}")
                   changed = True
 
+              # Auto-map flat-root Eclipse/AIDE layouts (AndroidManifest.xml + res/ + src/ at module root)
+              is_flat_root = (
+                  manifest_path == os.path.join(mod_dir, "AndroidManifest.xml")
+                  and not os.path.isdir(os.path.join(mod_dir, "src", "main"))
+              )
+              if is_flat_root and not re.search(r"\\bsourceSets\\b", txt):
+                  java_dirs = [d for d in ("src", "java", "kotlin") if os.path.isdir(os.path.join(mod_dir, d))]
+                  res_dirs = [d for d in ("res",) if os.path.isdir(os.path.join(mod_dir, d))]
+                  asset_dirs = [d for d in ("assets",) if os.path.isdir(os.path.join(mod_dir, d))]
+                  jnilib_dirs = [d for d in ("jniLibs", "libs") if os.path.isdir(os.path.join(mod_dir, d))]
+                  if is_kts:
+                      block = ['    sourceSets {', '        getByName("main") {', '            manifest.srcFile("AndroidManifest.xml")']
+                      if java_dirs:
+                          block.append('            java.setSrcDirs(listOf(' + ", ".join(f'"{d}"' for d in java_dirs) + '))')
+                      if res_dirs:
+                          block.append('            res.setSrcDirs(listOf(' + ", ".join(f'"{d}"' for d in res_dirs) + '))')
+                      if asset_dirs:
+                          block.append('            assets.setSrcDirs(listOf(' + ", ".join(f'"{d}"' for d in asset_dirs) + '))')
+                      if jnilib_dirs:
+                          block.append('            jniLibs.setSrcDirs(listOf(' + ", ".join(f'"{d}"' for d in jnilib_dirs) + '))')
+                      block.extend(['        }', '    }', ''])
+                  else:
+                      block = ['    sourceSets {', '        main {', "            manifest.srcFile 'AndroidManifest.xml'"]
+                      if java_dirs:
+                          block.append('            java.srcDirs = [' + ", ".join(f"'{d}'" for d in java_dirs) + ']')
+                      if res_dirs:
+                          block.append('            res.srcDirs = [' + ", ".join(f"'{d}'" for d in res_dirs) + ']')
+                      if asset_dirs:
+                          block.append('            assets.srcDirs = [' + ", ".join(f"'{d}'" for d in asset_dirs) + ']')
+                      if jnilib_dirs:
+                          block.append('            jniLibs.srcDirs = [' + ", ".join(f"'{d}'" for d in jnilib_dirs) + ']')
+                      block.extend(['        }', '    }', ''])
+                  txt = re.sub(r"(?m)^([ \\t]*android[ \\t]*\\{[ \\t]*\\r?\\n)", r"\\1" + "\\n".join(block), txt, count=1)
+                  print(f"[auto-heal] Added flat-root sourceSets mapping to {os.path.relpath(fp, root)}")
+                  changed = True
+
               if changed:
                   with open(fp, "w", encoding="utf-8") as f:
                       f.write(txt)
@@ -988,15 +1042,16 @@ jobs:
 
           print_gradle_error() {
             local log_file="$1"
-            python3 - "$log_file" <<'PYERR' || true
-          import re, sys
+            python3 - "$log_file" "$BUILD_DIR" <<'PYERR' || true
+          import os, re, sys
 
           path = sys.argv[1]
+          build_dir = sys.argv[2]
           with open(path, encoding="utf-8", errors="ignore") as f:
               text = f.read()
           lines = text.splitlines()
 
-          print("=== GRADLE FAILURE SUMMARY ===")
+          report = ["=== GRADLE FAILURE SUMMARY ==="]
           summary = []
           in_what = False
           for ln in lines:
@@ -1011,20 +1066,20 @@ jobs:
                   else:
                       summary.append(ln)
           if summary:
-              for ln in summary[:25]:
-                  print(ln)
+              report.extend(summary[:25])
 
           caused = [ln.strip() for ln in lines if ln.strip().startswith("Caused by:")]
           if caused:
-              print("--- Caused by ---")
-              for ln in caused[:10]:
-                  print(ln)
+              report.append("--- Caused by ---")
+              report.extend(caused[:10])
 
           comp_errs = [ln.strip() for ln in lines if re.match(r"^(e:|ERROR:|error:|\\s*>\\s+Could not|\\s*>\\s+A failure|\\s*>\\s+Namespace|\\s*>\\s+Plugin|\\s*>\\s+Failed)", ln)]
           if comp_errs:
-              print("--- Key Error Lines ---")
-              for ln in comp_errs[:20]:
-                  print(ln)
+              report.append("--- Key Error Lines ---")
+              report.extend(comp_errs[:20])
+
+          for ln in report:
+              print(ln)
 
           annotation = " | ".join(
               [re.sub(r"\\s+", " ", x).strip() for x in (summary + caused)[:6] if x.strip() and not x.strip().startswith("* What went wrong")]
@@ -1034,6 +1089,24 @@ jobs:
           if annotation:
               annotation = annotation.replace("%", "%25").replace("\\r", "").replace("\\n", " ")[:700]
               print(f"::error::Gradle failed: {annotation}")
+
+          # Also publish concise report + redacted build.gradle preview to GitHub Step Summary
+          summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_file:
+              md = ["## Gradle Build Failure Summary", "", "\`\`\`text", *report[:45], "\`\`\`", ""]
+              for rel in ("build.gradle", "build.gradle.kts", "app/build.gradle", "app/build.gradle.kts"):
+                  fp = os.path.join(build_dir, rel)
+                  if os.path.isfile(fp):
+                      with open(fp, encoding="utf-8", errors="ignore") as bf:
+                          raw = bf.read().splitlines()[:60]
+                      safe_lines = [
+                          re.sub(r"""((?:store|key)?[Pp]assword\\s*[=:]?\\s*["']?)[^"',\\s]+""", r"\\g<1>***", gl)
+                          for gl in raw
+                      ]
+                      md.extend([f"### {rel} (first 60 lines)", "\`\`\`gradle", *safe_lines, "\`\`\`", ""])
+                      break
+              with open(summary_file, "a", encoding="utf-8") as sf:
+                  sf.write("\\n".join(md) + "\\n")
           PYERR
           }
 
